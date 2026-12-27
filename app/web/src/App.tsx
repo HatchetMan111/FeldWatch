@@ -17,7 +17,9 @@ import Series from "./Series";
 import FieldList from "./FieldList";
 import Overview from "./Overview";
 import Anomalies from "./Anomalies";
+import Grassland from "./Grassland";
 import { Frame } from "./frames";
+import { parseDateOnly } from "./dates";
 
 export function formatHa(areaM2: number): string {
   const ha = areaM2 / 10000;
@@ -25,7 +27,8 @@ export function formatHa(areaM2: number): string {
 }
 
 export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("de-DE");
+  const parsed = parseDateOnly(iso);
+  return (parsed ?? new Date(iso)).toLocaleDateString("de-DE");
 }
 
 export default function App() {
@@ -50,6 +53,7 @@ export default function App() {
   const [place, setPlace] = useState("");
   const [focus, setFocus] = useState<{ lon: number; lat: number } | null>(null);
   const [newName, setNewName] = useState("");
+  const [newLandUse, setNewLandUse] = useState<"acker" | "gruenland">("acker");
   const [saving, setSaving] = useState(false);
 
   const index = Math.floor(pos);
@@ -101,7 +105,8 @@ export default function App() {
     setDemand(dm);
     setSeries(se.series);
     setAnomalies(se.anomalies);
-    setPos(0);
+    // Neueste Aufnahme zeigen (Zeitachse laeuft rueckwaerts zur aeltesten).
+    setPos(fr.frames.length > 0 ? fr.frames.length - 1 : 0);
     setPlaying(false);
   };
 
@@ -144,6 +149,10 @@ export default function App() {
         }
         const list = await api.fields();
         setFields(list.fields);
+        const updated = list.fields.find((f) => f.id === runningId);
+        if (updated) {
+          setSelected((s) => (s && s.id === updated.id ? { ...s, ...updated } : s));
+        }
         await loadOverview();
       } catch (e) {
         setJobError(errMsg(e));
@@ -167,11 +176,12 @@ export default function App() {
     setSaving(true);
     setError("");
     try {
-      const { id } = await api.create(name, draft);
+      const { id } = await api.create(name, draft, newLandUse);
       const list = await api.fields();
       setFields(list.fields);
       setDraft(null);
       setNewName("");
+      setNewLandUse("acker");
       setHint("");
       const created = list.fields.find((f) => f.id === id) ?? null;
       setSelected(created);
@@ -225,6 +235,18 @@ export default function App() {
     }
   };
 
+  const changeLandUse = async (id: number, land_use: string) => {
+    setError("");
+    try {
+      const updated = await api.updateField(id, { land_use });
+      setFields((list) => list.map((f) => (f.id === id ? { ...f, ...updated } : f)));
+      setSelected((s) => (s && s.id === id ? { ...s, ...updated } : s));
+      await loadOverview();
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  };
+
   const remove = async (f: FieldSummary) => {
     if (!window.confirm(`„${f.name}" wirklich löschen? Alle Aufnahmen gehen verloren.`)) return;
     setError("");
@@ -251,7 +273,10 @@ export default function App() {
   useEffect(() => {
     if (!playing || frames.length < 2) return;
     const timer = window.setInterval(() => {
-      setPos((p) => (p + 0.05 >= frames.length - 1 ? 0 : p + 0.05));
+      setPos((p) => {
+        const next = p + 0.05;
+        return next > frames.length - 1 ? 0 : next;
+      });
     }, 120);
     return () => window.clearInterval(timer);
   }, [playing, frames.length]);
@@ -302,8 +327,14 @@ export default function App() {
         </nav>
         <span className="chip">{config.state === "none" ? "kein Bundesland" : config.state}</span>
       </header>
+      {error && (
+        <p className="flag banner global-banner" role="alert">
+          {error}
+        </p>
+      )}
       {view === "fields" ? (
         <main className="overview-main">
+          {jobError && <p className="flag banner">Analyse fehlgeschlagen: {jobError}</p>}
           <Overview
             fields={overviewFields}
             selectedId={selected?.id ?? null}
@@ -331,12 +362,6 @@ export default function App() {
           }}
         />
         <aside className="side">
-          {error && (
-            <p className="flag banner" role="alert">
-              {error}
-            </p>
-          )}
-
           <section className="side-block">
             <h3>Meine Felder</h3>
             {place && <p className="muted">{place}</p>}
@@ -366,6 +391,15 @@ export default function App() {
                 aria-label="Feldname"
                 maxLength={120}
               />
+              <select
+                className="land-use-select"
+                value={newLandUse}
+                onChange={(e) => setNewLandUse(e.target.value as "acker" | "gruenland")}
+                aria-label="Nutzung des Felds"
+              >
+                <option value="acker">Acker / Feldfrucht</option>
+                <option value="gruenland">Grünland (Wiese, Weide)</option>
+              </select>
               <button type="submit" disabled={saving}>
                 {saving ? "Speichert…" : "Speichern & analysieren"}
               </button>
@@ -383,9 +417,21 @@ export default function App() {
               </div>
               {selected.last_obs && (
                 <p className="muted small">
-                  Letzte Aufnahme: {formatDate(selected.last_obs)} · {selected.obs_count} Szenen
+                  Letzte Aufnahme: {formatDate(selected.last_obs)} · {selected.obs_count}{" "}
+                  {selected.obs_count === 1 ? "Szene" : "Szenen"}
                 </p>
               )}
+              <label className="land-use-row">
+                <span className="muted small">Nutzung</span>
+                <select
+                  value={selected.land_use ?? "acker"}
+                  onChange={(e) => changeLandUse(selected.id, e.target.value)}
+                  aria-label="Nutzung des Felds"
+                >
+                  <option value="acker">Acker</option>
+                  <option value="gruenland">Grünland</option>
+                </select>
+              </label>
               <button
                 onClick={() => analyse(selected.id)}
                 disabled={runningId === selected.id}
@@ -418,6 +464,14 @@ export default function App() {
           )}
 
           {anomalies.length > 0 && <Anomalies items={anomalies} />}
+          {selected && (
+            <Grassland
+              fieldId={selected.id}
+              landUse={selected.land_use ?? "acker"}
+              refreshKey={`${selected.id}:${selected.last_obs ?? ""}:${selected.obs_count}`}
+              onChanged={loadOverview}
+            />
+          )}
           {selected && <Series series={series} />}
           {selected && <Demand payload={demand} />}
           {selected && <Weather payload={demand} />}

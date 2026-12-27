@@ -75,7 +75,8 @@ def fetch_forecast(lat: float, lon: float, days: int = 7, *, fetch=None) -> list
     return _rows(payload)
 
 
-def fetch_archive(lat: float, lon: float, start: str, end: str, *, fetch=get_json) -> list[DailyEto]:
+def fetch_archive(lat: float, lon: float, start: str, end: str, *, fetch=None) -> list[DailyEto]:
+    fetch = fetch or _forecast_get
     payload = fetch(
         ARCHIVE_URL,
         {

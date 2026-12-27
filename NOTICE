@@ -21,8 +21,17 @@ USDA-ARS. Formeln:
   CC  = 1.22 * NDVI - 0.21   (0 <= CC <= 0.8)
   Kcb = 1.13 * CC + 0.14
 
+Gruenland-Monitoring
+-------------------
+Die Kennzahlen (Aufwuchs, TM-Ertrag, Rohprotein, Schnitte, Erntetagebuch,
+Schnittfenster) orientieren sich an der Idee des Projekts SatGrass
+(https://satgrass.at, HBLFA Raumberg-Gumpenstein u. a.). FieldWatch
+uebernimmt keinen Code, keine Daten und kein Design. Die Berechnung ist eine
+eigene, transparente Heuristik aus Sentinel-2-NDVI und Open-Meteo-Gradtagen
+und nicht mit dem trainierten SatGrass-Modell vergleichbar.
+
 Abgrenzung
 ----------
 Dieses Projekt ist eine eigenstaendige Umsetzung der oeffentlich
 dokumentierten Methode. Es uebernimmt keine Inhalte, kein Design, keinen
-Namen und keinen Code von epicfields.app.
+Namen und keinen Code von epicfields.app oder SatGrass.

@@ -10,6 +10,12 @@ Sentinel-2-Aufnahmen der letzten 24 Monate und den Wasserbedarf der naechsten
 Jahre mit frueheren Jahreszeiten verglichen und meldet automatisch
 Auffaelligkeiten (Einbrueche, Schwaechung gegenueber Vorjahren).
 
+Fuer **Grünland** (Wiese/Weide) kommt ein Grünland-Monitoring nach dem Vorbild
+von [SatGrass](https://satgrass.at) dazu: Aufwuchs mit Trockenmasse-Ertrag und
+Rohprotein im Jahresverlauf, Schnittauswertung mit Vorjahresvergleich,
+automatische Mahd-Erkennung und ein editierbares Erntetagebuch sowie eine
+Schnittfenster-Einschaetzung (siehe Abschnitt Grünland-Monitoring).
+
 Zur Wasserbilanz (Regen minus Bedarf) liefert die Karte „Wetter & Feldarbeit"
 eine 7-Tage-Übersicht mit Tmin/Tmax (inkl. Frostwarnung), maximalem Wind,
 Regenrisiko, Bodentemperatur (0–7 cm, Aussaat-Hinweis) und einer
@@ -107,6 +113,43 @@ NDVI-Verlauf rot bzw. in der Karte „Auffälligkeiten":
 
 Meldungen sind eine Orientierung – bitte vor Ort prüfen.
 
+### Grünland-Monitoring
+
+Beim Speichern eines Feldes (oder oben in der Feldkarte) laesst sich die
+Nutzung auf **Grünland** umstellen. FieldWatch berechnet dann zusaetzlich:
+
+- **Kennzahlen:** Aktueller Trockenmasse-Ertrag (t/ha), TM-Jahresertrag,
+  Rohproteingehalt (%) und Schnitthaeufigkeit.
+- **Aufwuchs:** Tagesverlauf von TM-Ertrag und Rohprotein seit Saisonbeginn
+  bzw. letztem Schnitt, inkl. 7-Tage-Fortschreibung, Saisonbeginn und
+  Schnittmarkierungen.
+- **Schnitte:** je Schnitt geschaetzter TM-Ertrag und Rohprotein, Ø-Werte,
+  geerntete Menge, Jahresertrag und Vergleich zum Vorjahr.
+- **Erntetagebuch:** automatisch erkannte Schnitte (NDVI-Abfall) pruefen,
+  Datum bestaetigen oder korrigieren, Schnitte manuell ergaenzen oder
+  loeschen. Aenderungen werden sofort neu berechnet.
+- **Schnittfenster:** Einordnung als „Noch jung“, „Schnittfenster offen“,
+  „Ueberstaendig“ oder „Wintersaison“ aus dem geschaetzten Rohprotein
+  (Band 16–20 %).
+
+Methode (transparente Heuristik, ausdruecklich **kein** trainiertes
+Ertragsmodell wie bei SatGrass):
+
+```text
+TM  = 6,5 * clip((NDVI - 0,15) / 0,65, 0, 1,25)^1,15   [t/ha]
+GDD = Summe max(0, Tagesmitteltemperatur - 5 °C) seit Schnitt/Saisonbeginn
+RP  = clip(26 - 0,015 * GDD, 10, 24)                     [%]
+Schnitt = NDVI-Abfall >= 0,12 (Abstand <= 14 Tage) bzw. 0,16 (<= 21 Tage)
+```
+
+Die Wetterhistorie (Tages-Tmin/Tmax) kommt aus dem Open-Meteo-Archiv, die
+Prognose aus dem Forecast derselben Quelle. Fuer Gruenland werden bis zu 84
+Szenen der letzten 24 Monate geladen (dichtere Zeitreihe fuer die
+Mahd-Erkennung). Duengung, Bestandszusammensetzung, Weide und
+Teilflaechen-Mahd verschieben die Werte — bitte als Orientierung behandeln.
+SatGrass dient nur als Ideengeber fuer Kennzahlen und Aufbau; es werden keine
+Inhalte, Daten oder Code uebernommen.
+
 ### Feldbloecke
 
 Fuer Laender mit `status: pending` in `data/states.json` gibt es noch keinen
@@ -158,19 +201,19 @@ bash install/fieldwatch.sh --debug --ctid <CTID>
 
 ### Testprotokoll
 
-- `pytest`: 104 Tests, alle grün
+- `pytest`: 136 Tests, alle grün (inkl. Grünland-Modell, Mahd-Erkennung, Erntetagebuch-API, DB-Migration)
 - `npm test`: 8 Tests, alle grün
 - `static-checks.sh`: OK
 - CLI-Smoke (51.2/7.0, 300 m, 12 Monate): 16 Beobachtungen, Demand 4,6 mm / 418 m³ (status `ok`), Dauer ca. 6 min beim ersten Lauf ohne Cache
 - UI: PLZ-/Ortssuche (Photon), Luftbild-Basemap mit Umschalter, Analyse als Hintergrund-Job mit Fortschrittsbalken (Szenen n/m), NDVI-Verlauf mit Anomalie-Markierung, Bedarfs- und Regenkarten, Felder umbenennen/löschen
-- Live-Smoke im Browser (lokal, Demo-Daten): Feldauswahl mit Auto-Zoom, Zeitachse mit Legende und Playback, Anomalie-Karte, Regenbalken, Umbenennen und Zeichnen-Flow geprüft
+- Grünland-Smoke im Browser (Demo-Daten, lokaler Server): Feldnutzung umstellen, Aufwuchs-Chart mit Hover, Schnitte-Tab, Erntetagebuch (Schnitt hinzufügen, bestätigen, löschen, Persistenz nach Reload), Übersicht-Chips, Basemap-Wechsel ohne Karten-Reset und mobiler 390-px-Check ohne horizontales Überlaufen
 - Installation LXC: offen (auf einem Proxmox-Host ausstehend)
 - Reboot-Test: offen (auf einem Proxmox-Host ausstehend)
 
 Hinweis: Der erste Analyse-Lauf eines Feldes lädt die Sentinel-2-Ausschnitte
-von AWS (24 Monate, bis zu 36 Szenen – die Szeneanzahl bleibt gleich, nur das
-Fenster ist weiter gespannt). Spaetere Laeufe lesen aus dem lokalen
-Cache in `/var/lib/fieldwatch/cache`.
+von AWS (24 Monate, bis zu 36 Szenen; bei Grünland bis zu 84 Szenen fuer eine
+dichtere Zeitreihe). Spaetere Laeufe lesen aus dem lokalen Cache in
+`/var/lib/fieldwatch/cache`.
 
 ## Grenzen
 
@@ -179,6 +222,10 @@ Cache in `/var/lib/fieldwatch/cache`.
   werden aber online abgefragt.
 - **Modell.** Kalibriert fuer gruene Blaetter und CC <= 0,8. Ergebnis ist
   Bedarf, keine Bewaesserungsanweisung.
+- **Grünland.** Ertrag und Rohprotein sind eine transparente NDVI+Gradtage-
+  Heuristik, kein trainiertes Modell und keine Ertragsfeststellung. Die
+  Mahd-Erkennung kann Fehltreffer haben (z. B. Weide, Hagel) und laesst sich
+  im Erntetagebuch korrigieren.
 - **Feldbloecke.** Nur Laender mit Status `available` loesen per Tap auf.
 - **Kein Markenklon.** Name, Design und Texte sind eigenstaendig.
 
@@ -207,4 +254,5 @@ FeldWatch/
 - Copernicus Sentinel-2 (ESA), AWS Earth Search (Element 84)
 - Open-Meteo (CC BY 4.0)
 - Trout & Johnson (2007), USDA-ARS
+- Grünland-Kennzahlen und Aufbau inspiriert von [SatGrass](https://satgrass.at) (HBLFA Raumberg-Gumpenstein, BOKU, TU Wien, GeoSphere Austria, EODC); keine Code-/Datenübernahme
 - Installer-Struktur inspiriert von den Proxmox Community Scripts

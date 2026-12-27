@@ -11,12 +11,14 @@ describe("frames", () => {
     expect(Array.from(bytes)).toEqual([0, 128]);
   });
 
-  it("interpolates linearly and keeps nodata", () => {
+  it("interpolates linearly and fades holes out softly", () => {
     const a = new Uint8Array([0, 100, 200]);
     const b = new Uint8Array([100, 200, 0]);
-    expect(Array.from(interpolate(a, b, 0.5))).toEqual([50, 150, 0]);
-    expect(Array.from(interpolate(a, b, 0))).toEqual([0, 100, 0]);
+    expect(Array.from(interpolate(a, b, 0.5))).toEqual([50, 150, 100]);
+    expect(Array.from(interpolate(a, b, 0))).toEqual([0, 100, 200]);
     expect(Array.from(interpolate(a, b, 1))).toEqual([100, 200, 0]);
+    // Loch bleibt Loch, wenn beide Frames keine Daten haben.
+    expect(interpolate(new Uint8Array([0]), new Uint8Array([0]), 0.5)[0]).toBe(0);
   });
 
   it("maps values to a green ramp", () => {

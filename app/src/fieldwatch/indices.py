@@ -42,11 +42,13 @@ def _block_reduce(data: np.ndarray, factor: int, mask: np.ndarray | None) -> np.
             mask = np.pad(mask, ((0, ph), (0, pw)), mode="constant", constant_values=False)
     h, w = data.shape
     reshaped = data.reshape(h // factor, factor, w // factor, factor)
-    with np.errstate(invalid="ignore"):
-        if mask is None:
-            return np.nanmean(reshaped, axis=(1, 3))
-        masked = np.where(mask.reshape(h // factor, factor, w // factor, factor), reshaped, np.nan)
-        return np.nanmean(masked, axis=(1, 3))
+    usable = np.isfinite(reshaped)
+    if mask is not None:
+        usable &= mask.reshape(h // factor, factor, w // factor, factor)
+    counts = usable.sum(axis=(1, 3))
+    sums = np.where(usable, reshaped, 0.0).sum(axis=(1, 3))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(counts > 0, sums / np.maximum(counts, 1), np.nan).astype(np.float32)
 
 
 def to_uint8_frame(ndvi: np.ndarray, valid: np.ndarray, size: int = FRAME_SIZE) -> np.ndarray:

@@ -26,7 +26,29 @@ m³   = mm · Fläche / 1000`}
         Bodentemperatur ist modellderiviert und ersetzt keine Messung im Feld.
       </p>
       <p className="muted">
+        Grünland-Monitoring (Aufwuchs, Schnitte, Erntetagebuch): Trockenmasse aus NDVI,
+        Rohprotein aus der Wärmesumme seit dem letzten Schnitt (Gradtage Basis 5 °C,
+        Open-Meteo-Historie + Prognose). Schnitte werden aus einem deutlichen NDVI-Abfall
+        zwischen zwei Aufnahmen geschätzt und lassen sich im Erntetagebuch bestätigen,
+        korrigieren oder ergänzen. Das Schnittfenster (16–20 % Rohprotein) ist wie bei
+        SatGrass ein Indikator aus Ertrag und Qualität, keine Handlungsanweisung.
+      </p>
+      <pre>
+        {`TM  = 6,5 · clip((NDVI − 0,15) / 0,65, 0, 1,25)^1,15   [t/ha]
+GDD = Σ max(0, T_mittel − 5 °C) seit Schnitt/Saisonbeginn
+RP  = clip(26 − 0,015 · GDD, 10, 24)                     [%]
+Schnitt = NDVI-Abfall ≥ 0,12 (≤ 14 Tage) bzw. 0,16 (≤ 21 Tage)`}
+      </pre>
+      <p className="muted">
+        Die Grünland-Werte sind eine transparente Heuristik, kein trainiertes Ertragsmodell
+        (SatGrass nutzt ein Neuronales Netz mit Felddaten). Düngung, Bestandszusammensetzung,
+        Weide und Teilflächen-Mahd verschieben die Schätzungen. Feldgrenzen aus InVeKoS oder
+        eigener Zeichnung, keine amtliche Ertragsfeststellung.
+      </p>
+      <p className="muted">
         Quellen: Copernicus Sentinel-2, Open-Meteo (CC BY 4.0), Luftbilder von Esri.
+        Grünland-Idee und Kennzahlen orientieren sich an SatGrass (satgrass.at), ohne Code
+        oder Daten zu übernehmen.
       </p>
     </details>
   );

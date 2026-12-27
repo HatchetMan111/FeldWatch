@@ -69,6 +69,9 @@ export default function Overview({
           const running = runningId === f.id;
           const ndvi = f.last_ndvi;
           const demand = f.demand;
+          const grass = f.grassland;
+          const fmt = (v: number | null | undefined, digits = 1) =>
+            v == null ? "–" : v.toLocaleString("de-DE", { maximumFractionDigits: digits });
           const stale =
             demand?.canopy_age_days != null && demand.canopy_age_days > STALE_DAYS;
           return (
@@ -81,13 +84,41 @@ export default function Overview({
                 {f.last_obs ? (
                   <>
                     Letzte Aufnahme: {formatDate(f.last_obs)} ({relativeDays(f.last_obs)}) ·{" "}
-                    {f.obs_count} Szenen
+                    {f.obs_count} {f.obs_count === 1 ? "Szene" : "Szenen"}
                   </>
                 ) : (
                   "noch nicht analysiert"
                 )}
               </p>
               <div className="ov-stats">
+                {f.land_use === "gruenland" && (
+                  <span className="ov-chip grass" title="Feldnutzung Grünland">
+                    Grünland
+                  </span>
+                )}
+                {grass?.yield_tha != null && (
+                  <span className="ov-chip" title="Geschätzter stehender Trockenmasse-Ertrag (NDVI)">
+                    TM {fmt(grass.yield_tha)} t/ha
+                  </span>
+                )}
+                {grass?.protein_pct != null && (
+                  <span className="ov-chip" title="Geschätzter Rohproteingehalt">
+                    RP {fmt(grass.protein_pct)} %
+                  </span>
+                )}
+                {grass?.year_total_tha != null && (
+                  <span className="ov-chip" title="Geschätzter Trockenmasse-Jahresertrag">
+                    Jahr {fmt(grass.year_total_tha)} t/ha
+                  </span>
+                )}
+                {grass?.window_label && (
+                  <span
+                    className={`ov-chip window-${grass.window_state ?? "unknown"}`}
+                    title="Schnittfenster-Einschätzung aus Rohprotein (Gradtage)"
+                  >
+                    {grass.window_label}
+                  </span>
+                )}
                 {ndvi != null && (
                   <span className={`ov-chip ${ndviClass(ndvi)}`} title="NDVI der letzten Aufnahme">
                     NDVI {ndvi.toLocaleString("de-DE", { maximumFractionDigits: 2 })}

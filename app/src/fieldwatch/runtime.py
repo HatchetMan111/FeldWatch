@@ -1,19 +1,35 @@
 from __future__ import annotations
 
-from datetime import date
+import inspect
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
 
 from .cog import CogCache, SceneArrays, make_grid, read_scene
 from .config import Settings
-from .db import get_demand, get_field, log_source, save_demand, save_observations
+from .db import (
+    get_demand,
+    get_field,
+    get_grassland,
+    get_observations,
+    get_weather_daily,
+    list_cuts,
+    log_source,
+    save_demand,
+    save_grassland,
+    save_observations,
+    save_weather_daily,
+    sync_auto_cuts,
+    upsert_weather_daily,
+)
 from .geo import bbox_of, buffer_bbox, centroid
+from .grassland import compute_grassland, detect_cut_dates
 from .model import demand_from
 from .parcels import ParcelIndex
 from .pipeline import analyse_field
 from .stac import search
-from .weather import fetch_forecast
+from .weather import fetch_archive, fetch_forecast
 
 CACHE_KEY = "{scene_id}:{asset}:{grid_crs}:{grid_x0:.3f}:{grid_y0:.3f}:{grid_w}x{grid_h}"
 PROGRESS: dict[int, dict] = {}
@@ -40,14 +56,35 @@ def _default_clients(settings: Settings, cache: CogCache) -> dict:
         cache.put(key, np.stack([arrays.red, arrays.nir, arrays.scl]))
         return arrays
 
+    def _search(geometry, months, max_cloud, max_scenes=36):
+        return search(geometry, months=months, max_cloud=max_cloud, max_scenes=max_scenes)
+
     return {
-        "search": lambda geometry, months, max_cloud: search(
-            geometry, months=months, max_cloud=max_cloud
-        ),
+        "search": _search,
         "grid": _grid,
         "arrays": _arrays,
         "forecast": lambda lat, lon, days: fetch_forecast(lat, lon, days=days),
+        "archive": lambda lat, lon, start, end: fetch_archive(lat, lon, start, end),
     }
+
+
+def _daily_rows(days) -> list[dict]:
+    return [
+        {
+            "date": day.date,
+            "t_min_c": day.t_min_c,
+            "t_max_c": day.t_max_c,
+            "precip_mm": day.precip_mm,
+            "eto_mm": day.eto_mm,
+        }
+        for day in days
+    ]
+
+
+def _merge_weather(history, forecast) -> list[dict]:
+    by_day = {row["date"]: row for row in _daily_rows(history)}
+    by_day.update({row["date"]: row for row in _daily_rows(forecast)})
+    return [by_day[key] for key in sorted(by_day)]
 
 
 def analyse_field_by_id(
@@ -64,11 +101,38 @@ def analyse_field_by_id(
         raise KeyError(f"Feld {field_id} existiert nicht")
 
     clients = clients or _default_clients(settings, cache)
+    today = today or date.today()
     geometry = field["geometry"]
     grid = clients["grid"](geometry)
-    scenes = clients["search"](geometry, settings.history_months, settings.max_cloud_cover)
+    is_grassland = field.get("land_use") == "gruenland"
+    max_scenes = settings.grassland_max_scenes if is_grassland else settings.max_scenes
+    search_fn = clients["search"]
+    try:
+        accepts_max = "max_scenes" in inspect.signature(search_fn).parameters
+    except (TypeError, ValueError):
+        accepts_max = False
+    if accepts_max:
+        scenes = search_fn(
+            geometry, settings.history_months, settings.max_cloud_cover, max_scenes=max_scenes
+        )
+    else:
+        scenes = search_fn(geometry, settings.history_months, settings.max_cloud_cover)
     lon, lat = centroid(geometry)
     forecast = clients["forecast"](lat, lon, settings.forecast_days)
+
+    # Wetterhistorie fuer Gradtage (Gruenland). Fehler duerfen die
+    # Satellitenanalyse nicht abbrechen.
+    history = []
+    archive = clients.get("archive")
+    if callable(archive):
+        start = today - timedelta(days=int(settings.history_months * 30.44))
+        try:
+            history = archive(lat, lon, start.isoformat(), today.isoformat())
+        except Exception:  # noqa: BLE001 - Schaetzung laeuft ohne Wetterhistorie weiter
+            history = []
+    weather_rows = _merge_weather(history, forecast)
+    if weather_rows:
+        save_weather_daily(conn, field_id, weather_rows)
 
     PROGRESS[field_id] = {"done": 0, "total": len(scenes)}
 
@@ -90,6 +154,11 @@ def analyse_field_by_id(
 
     save_observations(conn, field_id, result.observations)
     save_demand(conn, field_id, {**result.demand, "flags": result.flags})
+    grassland = None
+    if is_grassland and result.observations:
+        detected = [c["date"].isoformat() for c in detect_cut_dates(result.observations)]
+        sync_auto_cuts(conn, field_id, detected)
+        grassland = recompute_grassland(conn, field_id, today=today)
     log_source(
         conn,
         "stac",
@@ -99,7 +168,12 @@ def analyse_field_by_id(
         0,
         "Copernicus",
     )
-    return {"demand": result.demand, "flags": result.flags, "observations": len(result.observations)}
+    return {
+        "demand": result.demand,
+        "flags": result.flags,
+        "observations": len(result.observations),
+        "grassland": grassland,
+    }
 
 
 def refresh_demand_by_id(
@@ -132,14 +206,40 @@ def refresh_demand_by_id(
     # Status analog zur Analyse ableiten — ohne ihn zeigt die UI trotz
     # frischer Daten "Keine belastbare Berechnung" an.
     missing = demand["missing_days"]
-    if missing == 0:
+    if missing == 0 and len(demand["etc_mm"]) > 0:
         demand["status"] = "ok"
     elif missing < len(demand["etc_mm"]):
         demand["status"] = "partial"
     else:
         demand["status"] = "unavailable"
     save_demand(conn, field_id, demand)
+    if field.get("land_use") == "gruenland" and get_grassland(conn, field_id) is not None:
+        # Nur aktualisieren, wenn bereits eine Wetterhistorie vorliegt; sonst
+        # wuerde der Stunden-Refresh die fehlende Historie mit 7 Tagen fuellen.
+        if forecast and len(get_weather_daily(conn, field_id)) >= 30:
+            upsert_weather_daily(conn, field_id, _daily_rows(forecast))
+            recompute_grassland(conn, field_id)
     return demand
+
+
+def recompute_grassland(conn, field_id: int, *, today: date | None = None) -> dict:
+    """Berechnet das Gruenland-Payload aus gespeicherten Daten neu."""
+    field = get_field(conn, field_id)
+    if field is None:
+        raise KeyError(f"Feld {field_id} existiert nicht")
+    if field.get("land_use") != "gruenland":
+        return {"available": False, "reason": "not_grassland"}
+    observations = get_observations(conn, field_id)
+    if not observations:
+        return {"available": False, "reason": "not_analysed"}
+    payload = compute_grassland(
+        observations=observations,
+        weather=get_weather_daily(conn, field_id),
+        cuts=list_cuts(conn, field_id),
+        today=today,
+    )
+    save_grassland(conn, field_id, payload)
+    return payload
 
 
 def build_deps(settings: Settings, conn, cache=None) -> dict:

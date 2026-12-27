@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, Query
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -16,16 +17,23 @@ from . import __version__
 from .anomalies import ANOMALY_TEXT, detect_anomalies
 from .config import Settings, load_settings
 from .db import (
+    VALID_LAND_USE,
+    add_cut,
     connect,
     create_field,
+    delete_cut,
     delete_field,
+    get_cut,
     get_demand,
     get_field,
+    get_grassland,
     get_observations,
     init_db,
+    list_cuts,
     list_fields,
     overview_fields,
-    update_field_name,
+    update_cut,
+    update_field,
 )
 from .geo import area_m2, validate_polygon
 
@@ -38,10 +46,21 @@ WEB_DIST = APP_ROOT / "web" / "dist"
 class FieldIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     geometry: dict
+    land_use: str = "acker"
 
 
 class FieldPatch(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    land_use: str | None = None
+
+
+class CutIn(BaseModel):
+    date: str
+
+
+class CutPatch(BaseModel):
+    date: str | None = None
+    confirmed: bool | None = None
 
 
 def _error(status: int, code: str, message: str, detail: str = "") -> JSONResponse:
@@ -93,19 +112,30 @@ def create_app(settings: Settings | None = None, *, conn=None, deps: dict | None
     api.state.conn = conn
     api.state.deps = deps
     jobs: dict[int, dict] = {}
+    jobs_lock = threading.Lock()
     api.state.jobs = jobs
 
     @api.exception_handler(ValueError)
     async def _value_error(_request, exc: ValueError):
         return _error(422, "invalid_input", str(exc))
 
+    @api.exception_handler(RequestValidationError)
+    async def _validation_error(_request, exc: RequestValidationError):
+        errors = exc.errors()
+        first = errors[0] if errors else {}
+        loc = ".".join(str(part) for part in first.get("loc", [])[1:])
+        return _error(422, "validation_error", str(first.get("msg", "Ungültige Eingabe")), loc)
+
     @api.get("/healthz")
     def healthz():
         try:
-            free = shutil.disk_usage(settings.data_dir).free
+            target = settings.data_dir
+            if not target.exists():
+                target = target.parent
+            free = shutil.disk_usage(target).free
             disk_ok = free > 200 * 1024 * 1024
         except OSError:
-            disk_ok = True
+            disk_ok = False
         try:
             conn.execute("SELECT 1")
             db_ok = True
@@ -155,6 +185,8 @@ def create_app(settings: Settings | None = None, *, conn=None, deps: dict | None
 
     @api.post("/api/fields", status_code=201)
     def add_field(payload: FieldIn):
+        if payload.land_use not in VALID_LAND_USE:
+            raise ValueError("Nutzung muss 'acker' oder 'gruenland' sein")
         validate_polygon(payload.geometry)
         field_id = create_field(
             conn,
@@ -162,6 +194,7 @@ def create_app(settings: Settings | None = None, *, conn=None, deps: dict | None
             payload.geometry,
             area_m2(payload.geometry),
             settings.state,
+            payload.land_use,
         )
         return {"id": field_id}
 
@@ -181,10 +214,21 @@ def create_app(settings: Settings | None = None, *, conn=None, deps: dict | None
         return row
 
     @api.patch("/api/fields/{field_id}")
-    def rename_field(field_id: int, payload: FieldPatch):
-        if not update_field_name(conn, field_id, payload.name):
+    def patch_field(field_id: int, payload: FieldPatch):
+        if payload.name is None and payload.land_use is None:
+            raise ValueError("Keine Änderung übergeben")
+        if payload.land_use is not None and payload.land_use not in VALID_LAND_USE:
+            raise ValueError("Nutzung muss 'acker' oder 'gruenland' sein")
+        if not update_field(conn, field_id, name=payload.name, land_use=payload.land_use):
             return _error(404, "not_found", "Feld existiert nicht")
-        return get_field(conn, field_id)
+        row = get_field(conn, field_id)
+        # Wechsel auf Gruenland: vorhandene Aufnahmen sofort auswerten,
+        # damit die UI nicht auf die naechste Satellitenanalyse warten muss.
+        if payload.land_use == "gruenland" and row is not None:
+            from .runtime import recompute_grassland
+
+            recompute_grassland(conn, field_id)
+        return row
 
     @api.delete("/api/fields/{field_id}")
     def remove_field(field_id: int):
@@ -219,6 +263,65 @@ def create_app(settings: Settings | None = None, *, conn=None, deps: dict | None
             ],
         }
 
+    @api.get("/api/fields/{field_id}/grassland")
+    def grassland(field_id: int):
+        row = get_field(conn, field_id)
+        if row is None:
+            return _error(404, "not_found", "Feld existiert nicht")
+        if row.get("land_use") != "gruenland":
+            return {"available": False, "reason": "not_grassland"}
+        payload = get_grassland(conn, field_id)
+        if payload is None:
+            from .runtime import recompute_grassland
+
+            payload = recompute_grassland(conn, field_id)
+        return payload
+
+    @api.get("/api/fields/{field_id}/cuts")
+    def cuts(field_id: int):
+        if get_field(conn, field_id) is None:
+            return _error(404, "not_found", "Feld existiert nicht")
+        return {"cuts": list_cuts(conn, field_id)}
+
+    @api.post("/api/fields/{field_id}/cuts", status_code=201)
+    def create_cut(field_id: int, payload: CutIn):
+        row = get_field(conn, field_id)
+        if row is None:
+            return _error(404, "not_found", "Feld existiert nicht")
+        date.fromisoformat(payload.date)
+        cut_id = add_cut(conn, field_id, payload.date)
+        from .runtime import recompute_grassland
+
+        grassland = recompute_grassland(conn, field_id)
+        return {"id": cut_id, "cut": get_cut(conn, field_id, cut_id), "grassland": grassland}
+
+    @api.patch("/api/fields/{field_id}/cuts/{cut_id}")
+    def patch_cut(field_id: int, cut_id: int, payload: CutPatch):
+        row = get_field(conn, field_id)
+        if row is None:
+            return _error(404, "not_found", "Feld existiert nicht")
+        if payload.date is None and payload.confirmed is None:
+            raise ValueError("Keine Änderung übergeben")
+        if payload.date is not None:
+            date.fromisoformat(payload.date)
+        if not update_cut(conn, field_id, cut_id, day=payload.date, confirmed=payload.confirmed):
+            return _error(404, "not_found", "Schnitt existiert nicht")
+        from .runtime import recompute_grassland
+
+        grassland = recompute_grassland(conn, field_id)
+        return {"cut": get_cut(conn, field_id, cut_id), "grassland": grassland}
+
+    @api.delete("/api/fields/{field_id}/cuts/{cut_id}")
+    def remove_cut(field_id: int, cut_id: int):
+        if get_field(conn, field_id) is None:
+            return _error(404, "not_found", "Feld existiert nicht")
+        if not delete_cut(conn, field_id, cut_id):
+            return _error(404, "not_found", "Schnitt existiert nicht")
+        from .runtime import recompute_grassland
+
+        grassland = recompute_grassland(conn, field_id)
+        return {"deleted": True, "grassland": grassland}
+
     @api.get("/api/fields/{field_id}/frames")
     def frames(field_id: int):
         if get_field(conn, field_id) is None:
@@ -247,19 +350,21 @@ def create_app(settings: Settings | None = None, *, conn=None, deps: dict | None
         runner = deps.get("analyse")
         if runner is None:
             return _error(503, "not_available", "Analyse ist nicht konfiguriert")
-        if jobs.get(field_id, {}).get("running"):
-            return {"status": "running"}
+        with jobs_lock:
+            if jobs.get(field_id, {}).get("running"):
+                return {"status": "running"}
+            jobs[field_id] = {"running": True, "error": None}
 
         def work():
-            jobs[field_id] = {"running": True, "error": None}
             try:
                 runner(field_id)
             except Exception as exc:  # noqa: BLE001 - Fehler wird an die UI gemeldet
-                jobs[field_id] = {"running": False, "error": str(exc)}
+                with jobs_lock:
+                    jobs[field_id] = {"running": False, "error": str(exc)}
             else:
-                jobs[field_id] = {"running": False, "error": None}
+                with jobs_lock:
+                    jobs[field_id] = {"running": False, "error": None}
 
-        jobs[field_id] = {"running": True, "error": None}
         threading.Thread(target=work, daemon=True).start()
         return {"status": "started"}
 
@@ -269,7 +374,8 @@ def create_app(settings: Settings | None = None, *, conn=None, deps: dict | None
             return _error(404, "not_found", "Feld existiert nicht")
         from .runtime import progress_for
 
-        job = jobs.get(field_id, {"running": False, "error": None})
+        with jobs_lock:
+            job = jobs.get(field_id, {"running": False, "error": None})
         progress = progress_for(field_id)
         return {
             "running": bool(job.get("running")),

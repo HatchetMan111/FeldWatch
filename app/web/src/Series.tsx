@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { SeriesPoint } from "./api";
+import { parseDateOnly } from "./dates";
 
 interface Props {
   series: SeriesPoint[];
@@ -8,12 +9,17 @@ interface Props {
 export default function Series({ series }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const points = series.filter((p) => p.median_ndvi != null);
-  if (points.length < 2) return null;
+  if (points.length === 0) return null;
 
   const w = 300;
   const h = 96;
   const pad = 8;
-  const x = (i: number) => pad + (i / (points.length - 1)) * (w - 2 * pad);
+  // Zeitproportionale X-Achse: grosse Wolkenluecken werden sichtbar.
+  const times = points.map((p) => parseDateOnly(p.date)?.getTime() ?? 0);
+  const tMin = Math.min(...times);
+  const tMax = Math.max(...times);
+  const span = Math.max(1, tMax - tMin);
+  const x = (i: number) => pad + ((times[i] - tMin) / span) * (w - 2 * pad);
   const y = (v: number) => h - pad - ((v + 0.2) / 1.2) * (h - 2 * pad);
   const d = points
     .map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.median_ndvi as number).toFixed(1)}`)
@@ -59,7 +65,7 @@ export default function Series({ series }: Props) {
         </svg>
         {hovered && (
           <div className="spark-tip">
-            <strong>{new Date(hovered.date).toLocaleDateString("de-DE")}</strong>
+            <strong>{(parseDateOnly(hovered.date) ?? new Date(hovered.date)).toLocaleDateString("de-DE")}</strong>
             <span>
               NDVI{" "}
               {(hovered.median_ndvi as number).toLocaleString("de-DE", {
@@ -75,8 +81,8 @@ export default function Series({ series }: Props) {
         )}
       </div>
       <p className="muted small">
-        {points[0].date} bis {points[points.length - 1].date} · {points.length} Aufnahmen · rote
-        Punkte = Auffälligkeit
+        {points[0].date} bis {points[points.length - 1].date} · {points.length}{" "}
+        {points.length === 1 ? "Aufnahme" : "Aufnahmen"} · rote Punkte = Auffälligkeit
       </p>
       <details className="ndvi-info">
         <summary>Was ist NDVI?</summary>

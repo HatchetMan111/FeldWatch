@@ -7,6 +7,12 @@ const FLAG_TEXT: Record<string, string> = {
   no_clear_observation: "Keine wolkenfreie Aufnahme im Zeitraum.",
 };
 
+const REASON_TEXT: Record<string, string> = {
+  not_analysed: "noch nicht analysiert",
+  no_clear_observation: "keine wolkenfreie Aufnahme im Zeitraum",
+  insufficient_pixels: "Feld zu klein für eine belastbare Statistik",
+};
+
 interface Props {
   payload: DemandPayload;
 }
@@ -32,7 +38,8 @@ export default function Demand({ payload }: Props) {
       <h3>Wasserbedarf – nächste 7 Tage</h3>
       {status === "unavailable" ? (
         <p className="muted">
-          Keine belastbare Berechnung{payload.reason ? ` (${payload.reason})` : ""}.
+          Keine belastbare Berechnung
+          {payload.reason ? ` (${REASON_TEXT[payload.reason] ?? payload.reason})` : ""}.
         </p>
       ) : (
         <>

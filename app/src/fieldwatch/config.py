@@ -16,6 +16,8 @@ class Settings:
     forecast_days: int = 7
     history_months: int = 24
     max_cloud_cover: int = 80
+    max_scenes: int = 36
+    grassland_max_scenes: int = 84
     min_clear_pct: float = 0.70
     stale_days: int = 21
     cache_max_bytes: int = 4 * 1024**3
@@ -62,6 +64,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         forecast_days=_int(e, "FIELDWATCH_FORECAST_DAYS", 7),
         history_months=_int(e, "FIELDWATCH_HISTORY_MONTHS", 24),
         max_cloud_cover=_int(e, "FIELDWATCH_MAX_CLOUD_COVER", 80, minimum=0),
+        max_scenes=_int(e, "FIELDWATCH_MAX_SCENES", 36),
+        grassland_max_scenes=_int(e, "FIELDWATCH_GRASSLAND_MAX_SCENES", 84),
         min_clear_pct=_float(e, "FIELDWATCH_MIN_CLEAR_PCT", 0.70),
         stale_days=_int(e, "FIELDWATCH_STALE_DAYS", 21),
         cache_max_bytes=_int(e, "FIELDWATCH_CACHE_MAX_BYTES", 4 * 1024**3),

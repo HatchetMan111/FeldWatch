@@ -3,6 +3,7 @@ export interface FieldSummary {
   name: string;
   area_m2: number;
   state: string;
+  land_use: "acker" | "gruenland" | string;
   last_obs: string | null;
   obs_count: number;
   geometry: { type: string; coordinates: unknown };
@@ -19,9 +20,87 @@ export interface DemandSummary {
   missing_days?: number | null;
 }
 
+export interface GrasslandSummary {
+  yield_tha: number | null;
+  aufwuchs_tha: number | null;
+  protein_pct: number | null;
+  year_total_tha: number | null;
+  cuts_count: number | null;
+  window_state: string | null;
+  window_label: string | null;
+}
+
 export interface FieldOverview extends FieldSummary {
   last_ndvi: number | null;
   demand: DemandSummary | null;
+  grassland: GrasslandSummary | null;
+}
+
+export interface GrassCut {
+  id: number;
+  date: string;
+  year: number;
+  yield_tha: number | null;
+  protein_pct: number;
+  source: string;
+  confirmed: boolean;
+  is_auto: boolean;
+  estimated: boolean;
+}
+
+export interface GrassSeriesPoint {
+  date: string;
+  yield_tha: number | null;
+  protein_pct: number;
+  forecast: boolean;
+}
+
+export interface GrasslandPayload {
+  available: boolean;
+  reason?: string;
+  today?: string;
+  season_start?: { date: string; source: string } | null;
+  seasons?: Array<{ year: number; date: string | null; source: string | null }>;
+  current?: {
+    date: string;
+    age_days: number;
+    yield_tha: number | null;
+    aufwuchs_tha: number | null;
+    protein_pct: number;
+    last_cut_date: string | null;
+    days_since_cut: number | null;
+    gdd_since_cut: number | null;
+    harvest_window: {
+      state: string;
+      label: string;
+      text: string;
+      protein_pct: number;
+      low_pct: number;
+      high_pct: number;
+      target_pct: number;
+      days_to_window: number | null;
+    };
+  };
+  year?: {
+    year: number;
+    yield_total_tha: number | null;
+    harvested_tha: number;
+    current_growth_tha: number | null;
+    cuts_count: number;
+    avg_yield_tha: number | null;
+    avg_protein_pct: number | null;
+  };
+  previous_year?: {
+    cuts_count: number;
+    yield_total_tha: number | null;
+    harvested_tha: number;
+    avg_yield_tha: number | null;
+    avg_protein_pct: number | null;
+  };
+  cuts?: GrassCut[];
+  series?: GrassSeriesPoint[];
+  flags?: string[];
+  model?: string;
 }
 
 export interface Anomaly {
@@ -107,17 +186,41 @@ export const api = {
     json<{ found: boolean; geometry?: unknown; name?: string }>(
       `/api/resolve?lat=${lat}&lon=${lon}`
     ),
-  create: (name: string, geometry: unknown) =>
+  create: (name: string, geometry: unknown, land_use = "acker") =>
     json<{ id: number }>("/api/fields", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, geometry }),
+      body: JSON.stringify({ name, geometry, land_use }),
     }),
   rename: (id: number, name: string) =>
     json<FieldSummary>(`/api/fields/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name }),
+    }),
+  updateField: (id: number, patch: { name?: string; land_use?: string }) =>
+    json<FieldSummary>(`/api/fields/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+  grassland: (id: number) => json<GrasslandPayload>(`/api/fields/${id}/grassland`),
+  cuts: (id: number) => json<{ cuts: GrassCut[] }>(`/api/fields/${id}/cuts`),
+  addCut: (id: number, date: string) =>
+    json<{ id: number; cut: GrassCut; grassland: GrasslandPayload }>(`/api/fields/${id}/cuts`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ date }),
+    }),
+  patchCut: (id: number, cutId: number, patch: { date?: string; confirmed?: boolean }) =>
+    json<{ cut: GrassCut; grassland: GrasslandPayload }>(`/api/fields/${id}/cuts/${cutId}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+  deleteCut: (id: number, cutId: number) =>
+    json<{ deleted: boolean; grassland: GrasslandPayload }>(`/api/fields/${id}/cuts/${cutId}`, {
+      method: "DELETE",
     }),
   remove: (id: number) => json<{ deleted: boolean }>(`/api/fields/${id}`, { method: "DELETE" }),
   refresh: (id: number) =>

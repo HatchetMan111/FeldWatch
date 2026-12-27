@@ -26,7 +26,7 @@ export default function Anomalies({ items }: { items: Anomaly[] }) {
       </ul>
       <p className="muted small">
         Gemeldet wird nur, wenn der Unterschied klar über der Messunsicherheit liegt.
-        Bitte vor ortseigenen Entscheidungen vor Ort prüfen (z.&nbsp;B. Hagel, Mahd, Wasser).
+        Bitte vor eigenen Entscheidungen vor Ort prüfen (z.&nbsp;B. Hagel, Mahd, Wasser).
       </p>
     </section>
   );

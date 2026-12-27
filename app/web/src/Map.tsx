@@ -15,43 +15,46 @@ interface Props {
   onPolygon: (geometry: GeoJSON.Polygon) => void;
 }
 
-function styleFor(layer: LayerKind): StyleSpecification {
-  if (layer === "osm") {
-    return {
-      version: 8,
-      sources: {
-        osm: {
-          type: "raster",
-          tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-          tileSize: 256,
-          attribution: "© OpenStreetMap-Mitwirkende",
-        },
-      },
-      layers: [{ id: "osm", type: "raster", source: "osm" }],
-    };
-  }
-  if (layer === "satellite") {
-    return {
-      version: 8,
-      sources: {
-        esri: {
-          type: "raster",
-          tiles: [
-            "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-          ],
-          tileSize: 256,
-          maxzoom: 19,
-          attribution: "Luftbilder © Esri, Maxar, Earthstar Geographics",
-        },
-      },
-      layers: [{ id: "esri", type: "raster", source: "esri" }],
-    };
-  }
+function baseStyle(): StyleSpecification {
   return {
     version: 8,
-    sources: {},
-    layers: [{ id: "bg", type: "background", paint: { "background-color": "#141a17" } }],
+    sources: {
+      esri: {
+        type: "raster",
+        tiles: [
+          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        ],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: "Luftbilder © Esri, Maxar, Earthstar Geographics",
+      },
+      osm: {
+        type: "raster",
+        tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+        tileSize: 256,
+        attribution: "© OpenStreetMap-Mitwirkende",
+      },
+    },
+    layers: [
+      { id: "bg", type: "background", paint: { "background-color": "#141a17" } },
+      { id: "esri", type: "raster", source: "esri", layout: { visibility: "none" } },
+      { id: "osm", type: "raster", source: "osm", layout: { visibility: "none" } },
+    ],
   };
+}
+
+/** Hintergrund-Ebene umschalten, ohne die Karte (Zoom/Position) neu aufzubauen. */
+function applyLayer(instance: MlMap, layer: LayerKind) {
+  if (!instance.isStyleLoaded()) return;
+  const show = (id: string, visible: boolean) => {
+    try {
+      instance.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
+    } catch {
+      /* Layer noch nicht vorhanden */
+    }
+  };
+  show("esri", layer === "satellite");
+  show("osm", layer === "osm");
 }
 
 /** Umriss eines Polygons/MultiPolygons für fitBounds. */
@@ -92,12 +95,14 @@ export default function Map({ basemap, geometry, focus, onPoint, onPolygon }: Pr
   const geometryRef = useRef<GeoJSON.Polygon | GeoJSON.MultiPolygon | null>(geometry);
   const onPointRef = useRef(onPoint);
   const onPolygonRef = useRef(onPolygon);
+  const layerRef = useRef(layer);
 
   drawingRef.current = drawing;
   pointsRef.current = points;
   geometryRef.current = geometry;
   onPointRef.current = onPoint;
   onPolygonRef.current = onPolygon;
+  layerRef.current = layer;
 
   useEffect(() => {
     // Installer-Default (osm) respektieren, solange der Nutzer nicht gewählt hat.
@@ -113,7 +118,7 @@ export default function Map({ basemap, geometry, focus, onPoint, onPolygon }: Pr
 
   useEffect(() => {
     if (!container.current || map.current) return;
-    const style = styleFor(layer);
+    const style = baseStyle();
 
     const instance = new maplibregl.Map({
       container: container.current,
@@ -122,8 +127,10 @@ export default function Map({ basemap, geometry, focus, onPoint, onPolygon }: Pr
       zoom: 5.4,
     });
     instance.addControl(new maplibregl.NavigationControl(), "top-left");
+    instance.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
     instance.on("load", () => {
       instance.resize();
+      applyLayer(instance, layerRef.current);
       instance.addSource("field", { type: "geojson", data: fieldData(geometryRef.current) });
       instance.addLayer({
         id: "field-fill",
@@ -201,6 +208,13 @@ export default function Map({ basemap, geometry, focus, onPoint, onPolygon }: Pr
       map.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance) return;
+    if (instance.isStyleLoaded()) applyLayer(instance, layer);
+    else instance.once("load", () => applyLayer(instance, layer));
   }, [layer]);
 
   useEffect(() => {

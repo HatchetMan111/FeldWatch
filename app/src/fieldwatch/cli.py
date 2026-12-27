@@ -16,8 +16,8 @@ from .weather import fetch_forecast
 
 def build_runtime(settings: Settings) -> dict:
     return {
-        "search": lambda geometry, months, max_cloud: search(
-            geometry, months=months, max_cloud=max_cloud
+        "search": lambda geometry, months, max_cloud, max_scenes=36: search(
+            geometry, months=months, max_cloud=max_cloud, max_scenes=max_scenes
         ),
         "grid": lambda geometry: make_grid(buffer_bbox(bbox_of(geometry), 0.10)),
         "arrays": lambda scene, geometry, grid: read_scene(scene, geometry, grid),

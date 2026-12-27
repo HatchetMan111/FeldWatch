@@ -55,7 +55,7 @@ export default function Timeline({ frames, index, t, onChange, playing, onToggle
       <div className="timeline-info">
         <div className="big">{shownDate}</div>
         <div className="muted">
-          {frames.length} Aufnahmen · {index + 1}/{frames.length}
+          {frames.length} {frames.length === 1 ? "Aufnahme" : "Aufnahmen"} · {index + 1}/{frames.length}
         </div>
         <div className="legend" aria-hidden="true">
           <span className="muted small">karg</span>

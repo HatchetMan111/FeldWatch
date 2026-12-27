@@ -74,6 +74,14 @@ def test_reject_invalid_polygon(client):
     assert r.json()["error"]["code"] == "invalid_input"
 
 
+def test_validation_error_has_german_error_shape(client):
+    r = client.post("/api/fields", json={"name": "", "geometry": SQUARE})
+    assert r.status_code == 422
+    body = r.json()
+    assert body["error"]["code"] == "validation_error"
+    assert body["error"]["message"]
+
+
 def test_unknown_field_404(client):
     r = client.get("/api/fields/999")
     assert r.status_code == 404

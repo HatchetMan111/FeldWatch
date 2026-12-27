@@ -120,7 +120,7 @@ def analyse_field(
     demand["cover"] = round(cc, 4)
     demand["canopy_date"] = latest["date"]
     demand["canopy_age_days"] = age
-    if missing == 0:
+    if missing == 0 and len(forecast) > 0:
         demand["status"] = "ok"
     elif missing < len(forecast):
         demand["status"] = "partial"
