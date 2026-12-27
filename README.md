@@ -42,9 +42,10 @@ erklärt (Farbskala karg → dicht).
 
 ## Voraussetzungen
 
-- Proxmox VE 8.x, root-SSH auf dem Host
+- Proxmox VE 8.x/9.x, root-SSH auf dem Host
 - Internetzugang des Containers (Sentinel-2, Open-Meteo)
-- 20 GB freier Storage
+- 20 GB freier Storage (der Installer waehlt automatisch einen aktiven
+  `rootdir`-Storage mit mindestens der angeforderten Disk-Groesse)
 
 ## Schnellstart
 
@@ -71,7 +72,7 @@ Web-UI: http://192.168.1.50:8080
 --cores N            Default: 2
 --ram MB             Default: 2048
 --disk GB            Default: 16
---storage NAME       Default: automatisch
+--storage NAME       Default: automatisch (aktiver rootdir-Storage mit genug Platz)
 --bridge NAME        Default: vmbr0
 --port N             Default: 8080
 --bundesland CODE    BW,BY,BE,BB,HB,HH,HE,MV,NI,NW,RP,SL,SN,ST,SH,TH,none
@@ -207,8 +208,10 @@ bash install/fieldwatch.sh --debug --ctid <CTID>
 - CLI-Smoke (51.2/7.0, 300 m, 12 Monate): 16 Beobachtungen, Demand 4,6 mm / 418 m³ (status `ok`), Dauer ca. 6 min beim ersten Lauf ohne Cache
 - UI: PLZ-/Ortssuche (Photon), Luftbild-Basemap mit Umschalter, Analyse als Hintergrund-Job mit Fortschrittsbalken (Szenen n/m), NDVI-Verlauf mit Anomalie-Markierung, Bedarfs- und Regenkarten, Felder umbenennen/löschen
 - Grünland-Smoke im Browser (Demo-Daten, lokaler Server): Feldnutzung umstellen, Aufwuchs-Chart mit Hover, Schnitte-Tab, Erntetagebuch (Schnitt hinzufügen, bestätigen, löschen, Persistenz nach Reload), Übersicht-Chips, Basemap-Wechsel ohne Karten-Reset und mobiler 390-px-Check ohne horizontales Überlaufen
-- Installation LXC: offen (auf einem Proxmox-Host ausstehend)
-- Reboot-Test: offen (auf einem Proxmox-Host ausstehend)
+- LXC-Installation (Proxmox VE 9.1, Debian 12, One-Liner): erfolgreich; Storage-Auto-Wahl nahm den Storage mit genug freiem Platz (`local-lvm`, 16 GB), Dienst aktiv, `/healthz` ok, `/api/states` liefert alle 16 Bundesländer
+- Update-Modus (`--ctid <CTID>`): erfolgreich, bestehende Felder/Daten bleiben erhalten
+- Reboot-Test (`tests/reboot-test.sh`): `onboot=1`, Dienst, `/healthz` und Web-UI nach Reboot erreichbar
+- Echte Analyse im LXC (Grünland, 84 Szenen / 24 Monate): 47 klare Beobachtungen, Wasserbedarf `ok`, Grünland-Payload mit Saisonerkenkennung, Wetterhistorie und Aufwuchs, Dauer ca. 6,8 min ohne Cache; Live-UI-Smoke (Feld öffnen, Grünland-Tabs, Erntetagebuch, Übersicht) ohne Konsolenfehler
 
 Hinweis: Der erste Analyse-Lauf eines Feldes lädt die Sentinel-2-Ausschnitte
 von AWS (24 Monate, bis zu 36 Szenen; bei Grünland bis zu 84 Szenen fuer eine
