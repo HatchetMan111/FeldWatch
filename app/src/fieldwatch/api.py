@@ -39,7 +39,17 @@ from .geo import area_m2, validate_polygon
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 APP_ROOT = Path(__file__).resolve().parents[2]
-STATES_PATH = REPO_ROOT / "data" / "states.json"
+
+
+def _find_states_path() -> Path:
+    # Im Repo liegt data/ neben app/, im installierten LXC unter /opt/fieldwatch/data.
+    for candidate in (REPO_ROOT / "data" / "states.json", APP_ROOT / "data" / "states.json"):
+        if candidate.exists():
+            return candidate
+    return REPO_ROOT / "data" / "states.json"
+
+
+STATES_PATH = _find_states_path()
 WEB_DIST = APP_ROOT / "web" / "dist"
 
 

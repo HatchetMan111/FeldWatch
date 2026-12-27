@@ -235,7 +235,20 @@ if [[ "$UPDATE_ONLY" == "0" ]]; then
   msg_ok "Template: ${TEMPLATE_PATH}"
 
   if [[ -z "$STORAGE" ]]; then
-    STORAGE="$(pvesm status --content rootdir | awk 'NR==2{print $1}')"
+    # Storage mit content rootdir automatisch waehlen: bevorzugt einen
+    # aktiven Storage mit genug freiem Platz fuer die angeforderte Disk.
+    need_kib=$(( DISK_GB * 1024 * 1024 ))
+    STORAGE="$(pvesm status --content rootdir 2>/dev/null \
+      | awk -v need="$need_kib" 'NR>1 && $3=="active" && ($6+0) >= need {print $6 "\t" $1}' \
+      | sort -nr | awk 'NR==1{print $2}')"
+    if [[ -z "$STORAGE" ]]; then
+      STORAGE="$(pvesm status --content rootdir 2>/dev/null \
+        | awk 'NR>1 && $3=="active" {print $6 "\t" $1}' \
+        | sort -nr | awk 'NR==1{print $2}')"
+      if [[ -n "$STORAGE" ]]; then
+        msg_warn "Kein rootdir-Storage mit ${DISK_GB} GB frei - nutze ${STORAGE} mit dem meisten freien Platz (bitte pruefen)"
+      fi
+    fi
   fi
   [[ -n "$STORAGE" ]] || die "Kein Storage mit content rootdir gefunden"
   msg_ok "Storage: ${STORAGE}"

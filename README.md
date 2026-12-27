@@ -201,7 +201,7 @@ bash install/fieldwatch.sh --debug --ctid <CTID>
 
 ### Testprotokoll
 
-- `pytest`: 136 Tests, alle grün (inkl. Grünland-Modell, Mahd-Erkennung, Erntetagebuch-API, DB-Migration)
+- `pytest`: 137 Tests, alle grün (inkl. Grünland-Modell, Mahd-Erkennung, Erntetagebuch-API, DB-Migration)
 - `npm test`: 8 Tests, alle grün
 - `static-checks.sh`: OK
 - CLI-Smoke (51.2/7.0, 300 m, 12 Monate): 16 Beobachtungen, Demand 4,6 mm / 418 m³ (status `ok`), Dauer ca. 6 min beim ersten Lauf ohne Cache

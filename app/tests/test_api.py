@@ -32,6 +32,18 @@ def test_healthz(client):
     assert "version" in body
 
 
+def test_states_path_supports_installed_layout(tmp_path, monkeypatch):
+    """Im installierten LXC liegen Daten unter APP_ROOT/data, nicht REPO_ROOT/data."""
+    import fieldwatch.api as api_module
+
+    nested = tmp_path / "opt" / "fieldwatch" / "data"
+    nested.mkdir(parents=True)
+    (nested / "states.json").write_text('{"states": [{"code": "NW", "name": "NRW", "status": "pending"}]}')
+    monkeypatch.setattr(api_module, "REPO_ROOT", tmp_path / "opt")
+    monkeypatch.setattr(api_module, "APP_ROOT", tmp_path / "opt" / "fieldwatch")
+    assert api_module._find_states_path() == nested / "states.json"
+
+
 def test_states_lists_all_16(client):
     r = client.get("/api/states")
     assert r.status_code == 200
