@@ -279,3 +279,23 @@ def test_runtime_grassland_analysis_detects_cut_and_stores_payload(tmp_path):
     assert get_weather_daily(connection, fid)
     assert get_grassland(connection, fid)["current"]["yield_tha"] > 0
     connection.close()
+
+
+def test_api_rejects_future_cut_and_cuts_on_acker(client):
+    fid = client.post(
+        "/api/fields",
+        json={"name": "Wiese", "geometry": SQUARE, "land_use": "gruenland"},
+    ).json()["id"]
+    save_observations(
+        client.app.state.conn,
+        fid,
+        [{"date": "2026-05-01", "median_ndvi": 0.7, "mean_ndvi": 0.7, "clear_pct": 0.9, "pixels": 100}],
+    )
+    future = client.post(f"/api/fields/{fid}/cuts", json={"date": "2099-05-01"})
+    assert future.status_code == 422
+    assert "Zukunft" in future.json()["error"]["message"]
+
+    acker = client.post("/api/fields", json={"name": "Acker", "geometry": SQUARE}).json()["id"]
+    r = client.post(f"/api/fields/{acker}/cuts", json={"date": "2026-05-01"})
+    assert r.status_code == 422
+    assert "Grünland" in r.json()["error"]["message"]

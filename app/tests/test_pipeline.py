@@ -134,3 +134,22 @@ def test_parallel_reads_keep_results():
         workers=3,
     )
     assert len(result.observations) == 3
+
+
+def test_unreadable_scene_is_skipped_with_flag():
+    def arrays_for(scene):
+        if scene.id == "2026-09-01":
+            raise OSError("S3 temporaer nicht erreichbar")
+        return _arrays()
+
+    result = analyse_field(
+        SQUARE,
+        scenes=[_scene("2026-09-01"), _scene("2026-10-01")],
+        arrays_for=arrays_for,
+        forecast=_forecast(),
+        grid=GRID,
+        today=date(2026, 10, 20),
+    )
+    assert len(result.observations) == 1
+    assert result.observations[0]["date"] == "2026-10-01"
+    assert "scene_read_failed" in result.flags

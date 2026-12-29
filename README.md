@@ -202,13 +202,13 @@ bash install/fieldwatch.sh --debug --ctid <CTID>
 
 ### Testprotokoll
 
-- `pytest`: 137 Tests, alle grün (inkl. Grünland-Modell, Mahd-Erkennung, Erntetagebuch-API, DB-Migration)
+- `pytest`: 144 Tests, alle grün (inkl. Grünland-Modell, Mahd-Erkennung, Erntetagebuch-API, DB-Migration, Robustheits-/Race-Fixes)
 - `npm test`: 8 Tests, alle grün
 - `static-checks.sh`: OK
 - CLI-Smoke (51.2/7.0, 300 m, 12 Monate): 16 Beobachtungen, Demand 4,6 mm / 418 m³ (status `ok`), Dauer ca. 6 min beim ersten Lauf ohne Cache
 - UI: PLZ-/Ortssuche (Photon), Luftbild-Basemap mit Umschalter, Analyse als Hintergrund-Job mit Fortschrittsbalken (Szenen n/m), NDVI-Verlauf mit Anomalie-Markierung, Bedarfs- und Regenkarten, Felder umbenennen/löschen
 - Grünland-Smoke im Browser (Demo-Daten, lokaler Server): Feldnutzung umstellen, Aufwuchs-Chart mit Hover, Schnitte-Tab, Erntetagebuch (Schnitt hinzufügen, bestätigen, löschen, Persistenz nach Reload), Übersicht-Chips, Basemap-Wechsel ohne Karten-Reset und mobiler 390-px-Check ohne horizontales Überlaufen
-- LXC-Installation (Proxmox VE 9.1, Debian 12, One-Liner): erfolgreich; Storage-Auto-Wahl nahm den Storage mit genug freiem Platz (`local-lvm`, 16 GB), Dienst aktiv, `/healthz` ok, `/api/states` liefert alle 16 Bundesländer
+- LXC-Installation (Proxmox VE 9.1, Debian 12, One-Liner): verifiziert; Storage-Auto-Wahl waehlt einen aktiven Storage mit genug freiem Platz, Dienst aktiv, `/healthz` ok, `/api/states` liefert alle 16 Bundesländer
 - Update-Modus (`--ctid <CTID>`): erfolgreich, bestehende Felder/Daten bleiben erhalten
 - Reboot-Test (`tests/reboot-test.sh`): `onboot=1`, Dienst, `/healthz` und Web-UI nach Reboot erreichbar
 - Echte Analyse im LXC (Grünland, 84 Szenen / 24 Monate): 47 klare Beobachtungen, Wasserbedarf `ok`, Grünland-Payload mit Saisonbeginn-Erkennung, Wetterhistorie und Aufwuchs, Dauer ca. 6,8 min ohne Cache; Live-UI-Smoke (Feld öffnen, Grünland-Tabs, Erntetagebuch, Übersicht) ohne Konsolenfehler

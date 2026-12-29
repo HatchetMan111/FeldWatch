@@ -394,7 +394,8 @@ export default function Grassland({ fieldId, landUse, refreshKey, onChanged }: P
   const yearsWithCuts = Array.from(
     new Set([year.year, ...cuts.map((c) => c.year)])
   ).sort((a, b) => b - a);
-  const shownYear = diaryYear ?? year.year;
+  const wantedYear = diaryYear ?? year.year;
+  const shownYear = yearsWithCuts.includes(wantedYear) ? wantedYear : year.year;
   const shownCuts = cuts.filter((c) => c.year === shownYear);
   const windowState = current.harvest_window.state;
   const flags = payload.flags ?? [];
@@ -419,6 +420,7 @@ export default function Grassland({ fieldId, landUse, refreshKey, onChanged }: P
       {flags.includes("stale_grassland") && (
         <p className="flag">Letzte klare Aufnahme ist älter als 21 Tage.</p>
       )}
+      {error && <p className="flag">{error}</p>}
 
       <div className="metrics grass-metrics">
         <div className="metric">
@@ -573,6 +575,7 @@ export default function Grassland({ fieldId, landUse, refreshKey, onChanged }: P
                     <input
                       type="date"
                       value={cut.date}
+                      max={payload.today}
                       disabled={busy}
                       aria-label={`Datum Schnitt ${shortDate(cut.date)}`}
                       onChange={(e) => {
@@ -634,6 +637,7 @@ export default function Grassland({ fieldId, landUse, refreshKey, onChanged }: P
               type="date"
               value={newDate}
               onChange={(e) => setNewDate(e.target.value)}
+              max={payload.today}
               aria-label="Datum für neuen Schnitt"
               disabled={busy}
             />
@@ -641,8 +645,6 @@ export default function Grassland({ fieldId, landUse, refreshKey, onChanged }: P
               {busy ? "Speichert…" : "Schnitt hinzufügen"}
             </button>
           </form>
-
-          {error && <p className="flag">{error}</p>}
 
           <p className="muted small">
             Automatisch erkannte Schnitte (NDVI-Abfall) sind Schätzungen — Datum prüfen,

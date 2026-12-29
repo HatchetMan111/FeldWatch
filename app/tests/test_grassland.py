@@ -182,3 +182,38 @@ def test_cut_summary_extracts_overview_fields():
     assert summary["window_label"] == "Schnittfenster"
     assert cut_summary(None) is None
     assert cut_summary({"available": False}) is None
+
+
+def test_manual_cut_after_latest_observation_not_double_counted():
+    obs = [
+        {"date": "2026-05-01", "median_ndvi": 0.74},
+        {"date": "2026-05-10", "median_ndvi": 0.80},
+    ]
+    payload = compute_grassland(
+        observations=obs,
+        weather=weather(date(2026, 3, 1), date(2026, 6, 5)),
+        cuts=[{"id": 1, "date": "2026-05-12", "source": "manual", "confirmed": True}],
+        today=date(2026, 5, 13),
+        forecast_days=3,
+    )
+    assert payload["current"]["aufwuchs_tha"] == 0.0
+    assert payload["current"]["yield_tha"] < biomass_tha(0.80) - 0.5
+    assert payload["year"]["harvested_tha"] == pytest.approx(payload["year"]["yield_total_tha"])
+    today_point = next(p for p in payload["series"] if p["date"] == "2026-05-13")
+    assert today_point["yield_tha"] == pytest.approx(payload["current"]["yield_tha"])
+
+
+def test_future_cut_does_not_count_in_current_year():
+    obs = [
+        {"date": "2026-05-01", "median_ndvi": 0.60},
+        {"date": "2026-05-10", "median_ndvi": 0.70},
+    ]
+    payload = compute_grassland(
+        observations=obs,
+        weather=weather(date(2026, 3, 1), date(2026, 6, 5)),
+        cuts=[{"id": 1, "date": "2026-06-01", "source": "manual", "confirmed": True}],
+        today=date(2026, 5, 13),
+    )
+    assert payload["year"]["cuts_count"] == 0
+    assert payload["year"]["harvested_tha"] == 0
+    assert payload["current"]["last_cut_date"] is None

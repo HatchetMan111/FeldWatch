@@ -138,3 +138,15 @@ def test_overview_fields_unanalysed_has_none(conn):
     assert rows[0]["last_ndvi"] is None
     assert rows[0]["obs_count"] == 0
     assert rows[0]["demand"] is None
+
+
+def test_observations_without_frame_blob(conn):
+    field_id = create_field(conn, "A", SQUARE, 1.0, "NW")
+    save_observations(conn, field_id, [
+        {"date": "2026-01-01", "median_ndvi": 0.2, "clear_pct": 0.9, "pixels": 100,
+         "frame": b"\x01" * 100, "frame_width": 10, "frame_height": 10},
+    ])
+    assert "frame" in get_observations(conn, field_id)[0]
+    meta = get_observations(conn, field_id, include_frame=False)[0]
+    assert "frame" not in meta
+    assert meta["median_ndvi"] == pytest.approx(0.2)

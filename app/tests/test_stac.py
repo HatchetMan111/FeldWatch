@@ -92,3 +92,15 @@ def test_search_dedupes_dates_and_thins():
     assert len(scenes) == 2
     assert len({s.datetime[:10] for s in scenes}) == 2
     assert all(s.cloud_cover == 5.0 for s in scenes)
+
+
+def test_search_skips_features_without_datetime():
+    payload = {
+        "features": [
+            {"id": "bad", "properties": {}, "assets": {
+                "red": {"href": "r"}, "nir": {"href": "n"}, "scl": {"href": "s"}}},
+            _feature("2026-05-01", 10.0, 1),
+        ]
+    }
+    scenes = search(SQUARE, fetch=lambda *a, **k: payload)
+    assert [s.id for s in scenes] == ["s1"]

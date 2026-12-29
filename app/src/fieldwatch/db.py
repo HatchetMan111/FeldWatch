@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -68,6 +69,42 @@ CREATE TABLE IF NOT EXISTS weather_daily (
 VALID_LAND_USE = ("acker", "gruenland")
 
 
+class _LockedConnection:
+    """Serialisiert Zugriffe auf eine SQLite-Verbindung ueber Threads.
+
+    FastAPI-Requests laufen im Threadpool, waehrend der Scheduler und
+    Analyse-Jobs dieselbe Verbindung nutzen koennen. SQLite-Verbindungen sind
+    nicht fuer gleichzeitige Transaktionen aus mehreren Threads gedacht.
+    """
+
+    def __init__(self, conn: sqlite3.Connection):
+        self._conn = conn
+        self._lock = threading.RLock()
+
+    def execute(self, *args, **kwargs):
+        with self._lock:
+            return self._conn.execute(*args, **kwargs)
+
+    def executemany(self, *args, **kwargs):
+        with self._lock:
+            return self._conn.executemany(*args, **kwargs)
+
+    def executescript(self, *args, **kwargs):
+        with self._lock:
+            return self._conn.executescript(*args, **kwargs)
+
+    def commit(self):
+        with self._lock:
+            self._conn.commit()
+
+    def close(self):
+        with self._lock:
+            self._conn.close()
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+
 def connect(path: Path) -> sqlite3.Connection:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -76,7 +113,7 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA busy_timeout=5000")
-    return conn
+    return _LockedConnection(conn)
 
 
 def init_db(conn: sqlite3.Connection) -> None:
@@ -224,11 +261,23 @@ def save_observations(conn, field_id: int, rows: list[dict]) -> None:
     conn.commit()
 
 
-def get_observations(conn, field_id: int) -> list[dict]:
+def get_observations(conn, field_id: int, *, include_frame: bool = True) -> list[dict]:
+    columns = (
+        "*"
+        if include_frame
+        else "field_id, date, median_ndvi, mean_ndvi, clear_pct, pixels"
+    )
     rows = conn.execute(
-        "SELECT * FROM observations WHERE field_id=? ORDER BY date", (field_id,)
+        f"SELECT {columns} FROM observations WHERE field_id=? ORDER BY date", (field_id,)
     ).fetchall()
     return [dict(r) for r in rows]
+
+
+def count_observations(conn, field_id: int) -> int:
+    row = conn.execute(
+        "SELECT COUNT(*) FROM observations WHERE field_id=?", (field_id,)
+    ).fetchone()
+    return int(row[0]) if row is not None else 0
 
 
 def save_demand(conn, field_id: int, payload: dict) -> None:

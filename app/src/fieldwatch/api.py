@@ -20,6 +20,7 @@ from .db import (
     VALID_LAND_USE,
     add_cut,
     connect,
+    count_observations,
     create_field,
     delete_cut,
     delete_field,
@@ -251,7 +252,11 @@ def create_app(settings: Settings | None = None, *, conn=None, deps: dict | None
         if get_field(conn, field_id) is None:
             return _error(404, "not_found", "Feld existiert nicht")
         cutoff = (date.today() - timedelta(days=int(months * 30.44))).isoformat()
-        rows = [r for r in get_observations(conn, field_id) if r["date"] >= cutoff]
+        rows = [
+            r
+            for r in get_observations(conn, field_id, include_frame=False)
+            if r["date"] >= cutoff
+        ]
         anomalies = detect_anomalies(rows)
         by_date: dict[str, list[dict]] = {}
         for anomaly in anomalies:
@@ -298,7 +303,11 @@ def create_app(settings: Settings | None = None, *, conn=None, deps: dict | None
         row = get_field(conn, field_id)
         if row is None:
             return _error(404, "not_found", "Feld existiert nicht")
-        date.fromisoformat(payload.date)
+        if row.get("land_use") != "gruenland":
+            raise ValueError("Schnitte gibt es nur für Grünland-Felder")
+        cut_day = date.fromisoformat(payload.date)
+        if cut_day > date.today():
+            raise ValueError("Schnittdatum darf nicht in der Zukunft liegen")
         cut_id = add_cut(conn, field_id, payload.date)
         from .runtime import recompute_grassland
 
@@ -313,7 +322,9 @@ def create_app(settings: Settings | None = None, *, conn=None, deps: dict | None
         if payload.date is None and payload.confirmed is None:
             raise ValueError("Keine Änderung übergeben")
         if payload.date is not None:
-            date.fromisoformat(payload.date)
+            cut_day = date.fromisoformat(payload.date)
+            if cut_day > date.today():
+                raise ValueError("Schnittdatum darf nicht in der Zukunft liegen")
         if not update_cut(conn, field_id, cut_id, day=payload.date, confirmed=payload.confirmed):
             return _error(404, "not_found", "Schnitt existiert nicht")
         from .runtime import recompute_grassland
@@ -390,7 +401,7 @@ def create_app(settings: Settings | None = None, *, conn=None, deps: dict | None
         return {
             "running": bool(job.get("running")),
             "error": job.get("error"),
-            "observations": len(get_observations(conn, field_id)),
+            "observations": count_observations(conn, field_id),
             "done": int(progress.get("done", 0)),
             "total": int(progress.get("total", 0)),
         }

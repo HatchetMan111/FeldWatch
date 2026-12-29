@@ -66,11 +66,18 @@ def search(
         if len(hrefs) != len(ASSETS):
             continue
         props = feature.get("properties") or {}
+        when = props.get("datetime") or ""
+        if not when:
+            continue
+        try:
+            cloud = float(props.get("eo:cloud_cover", 100.0))
+        except (TypeError, ValueError):
+            cloud = 100.0
         scenes.append(
             SceneRef(
                 id=feature.get("id", ""),
-                datetime=props.get("datetime", ""),
-                cloud_cover=float(props.get("eo:cloud_cover", 100.0)),
+                datetime=str(when),
+                cloud_cover=cloud,
                 hrefs=hrefs,
             )
         )

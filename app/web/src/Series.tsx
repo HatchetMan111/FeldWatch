@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SeriesPoint } from "./api";
 import { parseDateOnly } from "./dates";
 
@@ -8,6 +8,7 @@ interface Props {
 
 export default function Series({ series }: Props) {
   const [hover, setHover] = useState<number | null>(null);
+  useEffect(() => setHover(null), [series]);
   const points = series.filter((p) => p.median_ndvi != null);
   if (points.length === 0) return null;
 
@@ -24,7 +25,8 @@ export default function Series({ series }: Props) {
   const d = points
     .map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.median_ndvi as number).toFixed(1)}`)
     .join(" ");
-  const hovered = hover != null ? points[hover] : null;
+  const hoverIndex = hover != null ? Math.min(hover, points.length - 1) : null;
+  const hovered = hoverIndex != null ? points[hoverIndex] : null;
 
   return (
     <section className="card">
@@ -45,7 +47,7 @@ export default function Series({ series }: Props) {
                 key={p.date}
                 cx={x(i)}
                 cy={y(p.median_ndvi as number)}
-                r={hover === i ? 4.5 : isAnomaly ? 3.5 : 2.5}
+                r={hoverIndex === i ? 4.5 : isAnomaly ? 3.5 : 2.5}
                 className={isAnomaly ? "spark-dot anomaly" : "spark-dot"}
                 fill={isAnomaly ? "var(--danger)" : "var(--accent)"}
                 onMouseEnter={() => setHover(i)}
@@ -53,11 +55,11 @@ export default function Series({ series }: Props) {
               />
             );
           })}
-          {hover != null && (
+          {hoverIndex != null && (
             <line
-              x1={x(hover)}
+              x1={x(hoverIndex)}
               y1={pad}
-              x2={x(hover)}
+              x2={x(hoverIndex)}
               y2={h - pad}
               className="spark-guide"
             />

@@ -5,7 +5,15 @@ import pytest
 
 from fieldwatch.cog import Grid, SceneArrays, make_grid
 from fieldwatch.config import Settings
-from fieldwatch.db import connect, create_field, get_demand, get_observations, init_db
+from fieldwatch.db import (
+    connect,
+    create_field,
+    get_demand,
+    get_observations,
+    init_db,
+    save_demand,
+    save_observations,
+)
 from fieldwatch.runtime import analyse_field_by_id
 from fieldwatch.stac import SceneRef
 from fieldwatch.weather import DailyEto
@@ -177,3 +185,29 @@ def test_cache_key_includes_grid_origin(tmp_path):
         grid_w=shifted.width, grid_h=shifted.height,
     )
     assert key_a != key_b
+
+
+def test_empty_reanalysis_keeps_existing_observations(conn, tmp_path):
+    settings = Settings(data_dir=tmp_path)
+    field_id = create_field(conn, "A", SQUARE, 800_000.0, "NW")
+    save_observations(conn, field_id, [
+        {"date": "2026-09-01", "median_ndvi": 0.55, "mean_ndvi": 0.55,
+         "clear_pct": 0.9, "pixels": 100},
+    ])
+    save_demand(conn, field_id, {"status": "ok", "kcb": 0.8, "week_mm": 5.0})
+    shape = (GRID.height, GRID.width)
+    clients = _clients()
+    clients["arrays"] = lambda scene, geometry, grid: SceneArrays(
+        red=np.full(shape, 0.1, dtype=np.float32),
+        nir=np.full(shape, 0.5, dtype=np.float32),
+        scl=np.full(shape, 8, dtype=np.float32),  # alles Wolke
+    )
+    with pytest.raises(RuntimeError, match="bestehende Daten"):
+        analyse_field_by_id(
+            field_id, settings=settings, conn=conn, cache=FakeCache(),
+            clients=clients, today=date(2026, 10, 20),
+        )
+    rows = get_observations(conn, field_id)
+    assert len(rows) == 1
+    assert rows[0]["median_ndvi"] == pytest.approx(0.55)
+    assert get_demand(conn, field_id)["week_mm"] == pytest.approx(5.0)

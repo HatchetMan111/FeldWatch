@@ -366,42 +366,11 @@ def compute_grassland(
 
     cut_rows = [cut_metrics(c) for c in cut_list]
 
-    # Tagesreihe fuer das laufende Jahr inkl. 7-Tage-Fortschreibung.
     year = today.year
-    start = season_start_of(year)
-    series_start = (start - timedelta(days=7)) if start else date(year, 1, 1)
-    latest_obs_day, latest_ndvi = obs_pts[-1]
-    latest_dm = dm_pts[-1][1]
-    activity = 0.35 + 0.65 * min(max(latest_ndvi / 0.75, 0.0), 1.0)
-    series: list[dict] = []
-    dm_forecast = latest_dm
-    for offset in range((last_day - series_start).days + 1):
-        day = series_start + timedelta(days=offset)
-        is_forecast = day > today
-        if day <= latest_obs_day:
-            value = dm_on(day)
-        elif is_forecast:
-            dm_forecast = round(
-                min(BIOMASS_MAX_THA, (dm_forecast or 0.0) + GROWTH_PER_GDD * _gdd_for_temp(wx.temps.get(day)) * activity),
-                2,
-            )
-            value = dm_forecast
-        else:
-            value = latest_dm
-        series.append(
-            {
-                "date": day.isoformat(),
-                "yield_tha": value,
-                "protein_pct": protein_on(day),
-                "forecast": is_forecast,
-            }
-        )
-
-    year_cuts = [c for c in cut_rows if c["year"] == year]
     prev_year = year - 1
-    prev_cuts = [c for c in cut_rows if c["year"] == prev_year]
-
     season_start_day = season_start_of(year)
+    year_cuts = [c for c in cut_rows if c["year"] == year and c["date"] <= today]
+    prev_cuts = [c for c in cut_rows if c["year"] == prev_year and c["date"] <= today]
     last_cut = max((c for c in cut_rows if c["date"] <= today), key=lambda c: c["date"], default=None)
     last_cut_day = last_cut["date"] if last_cut else None
 
@@ -427,8 +396,55 @@ def compute_grassland(
                 return after[0][1]
         return year_obs[0][1]
 
-    year_obs_dm = dm_pts[-1][1] if latest_obs_day.year == year else None
+    latest_obs_day, latest_ndvi = obs_pts[-1]
+    latest_dm = dm_pts[-1][1]
     base = baseline_dm(year)
+    # Liegt der letzte Schnitt nach der letzten Satellitenaufnahme, ist der
+    # aktuelle Bestand der geschätzte Restbestand statt der Alt-Biomasse von
+    # vor dem Schnitt (sonst würde der Schnitt im Jahresertrag doppelt zählen).
+    cut_after_obs = last_cut_day is not None and last_cut_day > latest_obs_day
+    current_dm = base if (cut_after_obs and base is not None) else latest_dm
+
+    # Tagesreihe fuer das laufende Jahr inkl. 7-Tage-Fortschreibung.
+    start = season_start_day
+    series_start = (start - timedelta(days=7)) if start else date(year, 1, 1)
+    activity = 0.35 + 0.65 * min(max(latest_ndvi / 0.75, 0.0), 1.0)
+    series: list[dict] = []
+    dm_forecast = current_dm
+    for offset in range((last_day - series_start).days + 1):
+        day = series_start + timedelta(days=offset)
+        is_forecast = day > today
+        if day <= latest_obs_day:
+            value = dm_on(day)
+        elif is_forecast:
+            dm_forecast = round(
+                min(
+                    BIOMASS_MAX_THA,
+                    (dm_forecast or 0.0)
+                    + GROWTH_PER_GDD * _gdd_for_temp(wx.temps.get(day)) * activity,
+                ),
+                2,
+            )
+            value = dm_forecast
+        elif cut_after_obs and last_cut_day is not None and day >= last_cut_day:
+            value = current_dm
+        else:
+            value = latest_dm
+        series.append(
+            {
+                "date": day.isoformat(),
+                "yield_tha": value,
+                "protein_pct": protein_on(day),
+                "forecast": is_forecast,
+            }
+        )
+
+    year_obs_dm = (
+        current_dm
+        if latest_obs_day.year == year
+        or (last_cut_day is not None and last_cut_day.year == year)
+        else None
+    )
     aufwuchs = (
         round(max(0.0, year_obs_dm - base), 1)
         if year_obs_dm is not None and base is not None
@@ -481,7 +497,7 @@ def compute_grassland(
     current = {
         "date": latest_obs_day.isoformat(),
         "age_days": age,
-        "yield_tha": latest_dm,
+        "yield_tha": current_dm,
         "aufwuchs_tha": aufwuchs,
         "protein_pct": current_protein,
         "last_cut_date": last_cut_day.isoformat() if last_cut_day else None,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Anomaly,
   api,
@@ -55,6 +55,7 @@ export default function App() {
   const [newName, setNewName] = useState("");
   const [newLandUse, setNewLandUse] = useState<"acker" | "gruenland">("acker");
   const [saving, setSaving] = useState(false);
+  const selectSeq = useRef(0);
 
   const index = Math.floor(pos);
   const t = pos - index;
@@ -99,8 +100,11 @@ export default function App() {
     }
   };
 
-  const loadResults = async (id: number) => {
+  const loadResults = async (id: number, seq?: number) => {
+    const my = seq ?? ++selectSeq.current;
     const [fr, dm, se] = await Promise.all([api.frames(id), api.demand(id), api.series(id)]);
+    // Schneller Feldwechsel: veraltete Antwort darf die neue Auswahl nicht überschreiben.
+    if (my !== selectSeq.current) return;
     setFrames(fr.frames);
     setDemand(dm);
     setSeries(se.series);
@@ -198,26 +202,28 @@ export default function App() {
   };
 
   const select = async (f: FieldSummary) => {
+    const seq = ++selectSeq.current;
     setSelected(f);
     setDraft(f.geometry as GeoJSON.Polygon | GeoJSON.MultiPolygon);
     setJobError("");
     setError("");
     try {
       const st = await api.status(f.id);
+      if (seq !== selectSeq.current) return;
       if (st.running) {
         setRunningId(f.id);
         setProgress({ done: st.done, total: st.total });
       } else {
         setRunningId(null);
-        await loadResults(f.id);
+        await loadResults(f.id, seq);
       }
     } catch (e) {
-      setError(errMsg(e));
+      if (seq === selectSeq.current) setError(errMsg(e));
     }
   };
 
   const openFromOverview = async (id: number) => {
-    const f = fields.find((x) => x.id === id);
+    const f = fields.find((x) => x.id === id) ?? overviewFields.find((x) => x.id === id);
     if (f) {
       await select(f);
       setView("map");
@@ -312,14 +318,27 @@ export default function App() {
           <button type="submit">Suchen</button>
         </form>
         <nav className="view-nav" aria-label="Ansicht">
-          <button className={view === "map" ? "active" : ""} onClick={() => setView("map")}>
+          <button
+            className={view === "map" ? "active" : ""}
+            onClick={() => {
+              setPlaying(false);
+              setView("map");
+            }}
+          >
             Karte
           </button>
           <button
             className={view === "fields" ? "active" : ""}
             onClick={() => {
+              setPlaying(false);
               setView("fields");
               loadOverview();
+              api
+                .fields()
+                .then((r) => setFields(r.fields))
+                .catch(() => {
+                  /* Liste bleibt beim letzten Stand */
+                });
             }}
           >
             Übersicht{fields.length > 0 ? ` (${fields.length})` : ""}

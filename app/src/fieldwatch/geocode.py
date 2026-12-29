@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 
 from .http import get_json
 
 PHOTON_URL = "https://photon.komoot.io/api/"
+_search_get = partial(get_json, retries=2)
 
 
 @dataclass(frozen=True)
@@ -14,10 +16,11 @@ class Place:
     lat: float
 
 
-def search(query: str, *, limit: int = 1, fetch=get_json) -> Place | None:
+def search(query: str, *, limit: int = 1, fetch=None) -> Place | None:
     q = query.strip()
     if not q:
         return None
+    fetch = fetch or _search_get
     payload = fetch(PHOTON_URL, {"q": q, "limit": limit, "lang": "de"})
     features = payload.get("features") or []
     if not features:

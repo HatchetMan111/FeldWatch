@@ -9,6 +9,7 @@ import numpy as np
 from .cog import CogCache, SceneArrays, make_grid, read_scene
 from .config import Settings
 from .db import (
+    count_observations,
     get_demand,
     get_field,
     get_grassland,
@@ -152,6 +153,13 @@ def analyse_field_by_id(
         progress=_progress,
     )
 
+    existing = count_observations(conn, field_id)
+    if not result.observations and existing > 0:
+        # Ein einzelner wolkenreicher Lauf darf vorhandene Aufnahmen nicht
+        # loeschen; die UI zeigt den Fehler als Job-Fehlermeldung.
+        raise RuntimeError(
+            "Keine klaren Satelliten-Aufnahmen gefunden – bestehende Daten bleiben erhalten."
+        )
     save_observations(conn, field_id, result.observations)
     save_demand(conn, field_id, {**result.demand, "flags": result.flags})
     grassland = None
@@ -229,7 +237,7 @@ def recompute_grassland(conn, field_id: int, *, today: date | None = None) -> di
         raise KeyError(f"Feld {field_id} existiert nicht")
     if field.get("land_use") != "gruenland":
         return {"available": False, "reason": "not_grassland"}
-    observations = get_observations(conn, field_id)
+    observations = get_observations(conn, field_id, include_frame=False)
     if not observations:
         return {"available": False, "reason": "not_analysed"}
     payload = compute_grassland(

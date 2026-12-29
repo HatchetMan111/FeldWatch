@@ -61,6 +61,14 @@ def analyse_field(
         result.demand = _empty_demand("insufficient_pixels", len(forecast))
         return result
 
+    def safe_arrays(scene: SceneRef) -> SceneArrays | None:
+        # Eine einzelne unlesbare Szene (z. B. kurzer S3-Fehler) darf nicht die
+        # gesamte Analyse abbrechen.
+        try:
+            return arrays_for(scene)
+        except Exception:  # noqa: BLE001
+            return None
+
     ordered = sorted(scenes, key=lambda s: s.datetime)
     total = len(ordered)
     done = 0
@@ -69,14 +77,20 @@ def analyse_field(
         chunk = ordered[start : start + batch_size]
         if workers > 1 and len(chunk) > 1:
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                futures = {scene.id: pool.submit(arrays_for, scene) for scene in chunk}
+                futures = {scene.id: pool.submit(safe_arrays, scene) for scene in chunk}
                 arrays_by_id = {scene.id: futures[scene.id].result() for scene in chunk}
         else:
-            arrays_by_id = {scene.id: arrays_for(scene) for scene in chunk}
+            arrays_by_id = {scene.id: safe_arrays(scene) for scene in chunk}
 
         for scene in chunk:
             arrays = arrays_by_id[scene.id]
             done += 1
+            if arrays is None:
+                if "scene_read_failed" not in result.flags:
+                    result.flags.append("scene_read_failed")
+                if progress is not None:
+                    progress(done, total)
+                continue
             valid = np.isfinite(arrays.red) & np.isfinite(arrays.nir)
             ndvi = ndvi_array(arrays.red, arrays.nir)
             scl = np.nan_to_num(arrays.scl, nan=0).astype(np.uint8)
