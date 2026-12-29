@@ -211,7 +211,7 @@ bash install/fieldwatch.sh --debug --ctid <CTID>
 - LXC-Installation (Proxmox VE 9.1, Debian 12, One-Liner): verifiziert; Storage-Auto-Wahl waehlt einen aktiven Storage mit genug freiem Platz, Dienst aktiv, `/healthz` ok, `/api/states` liefert alle 16 Bundesländer
 - Update-Modus (`--ctid <CTID>`): erfolgreich, bestehende Felder/Daten bleiben erhalten
 - Reboot-Test (`tests/reboot-test.sh`): `onboot=1`, Dienst, `/healthz` und Web-UI nach Reboot erreichbar
-- Echte Analyse im LXC (Grünland, 84 Szenen / 24 Monate): 47 klare Beobachtungen, Wasserbedarf `ok`, Grünland-Payload mit Saisonbeginn-Erkennung, Wetterhistorie und Aufwuchs, Dauer ca. 6,8 min ohne Cache; Live-UI-Smoke (Feld öffnen, Grünland-Tabs, Erntetagebuch, Übersicht) ohne Konsolenfehler
+- Kompletter Nutzerweg im LXC-Browser (v0.4.1): Ortssuche → Feld auf der Karte zeichnen → als Grünland speichern → Analyse über 84 Szenen / 24 Monate (ca. 7,5 min ohne Cache, 34 klare Beobachtungen) → Grünland-Karte, Aufwuchs/Schnitte/Erntetagebuch (Schnitt hinzufügen und löschen), Übersicht-Chips; keine Konsolenfehler; Wasserbedarf `ok`, Wetterhistorie und Saisonbeginn-Erkennung funktionieren
 
 Hinweis: Der erste Analyse-Lauf eines Feldes lädt die Sentinel-2-Ausschnitte
 von AWS (24 Monate, bis zu 36 Szenen; bei Grünland bis zu 84 Szenen fuer eine
