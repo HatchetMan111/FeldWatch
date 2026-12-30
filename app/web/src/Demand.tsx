@@ -1,10 +1,11 @@
 import { DemandPayload } from "./api";
-import { weekdayOf } from "./dates";
+import { daysSince, parseDateOnly, weekdayOf } from "./dates";
 
 const FLAG_TEXT: Record<string, string> = {
   stale_canopy: "Letzte klare Aufnahme ist älter als 21 Tage.",
   insufficient_pixels: "Feld zu klein für eine belastbare Statistik.",
   no_clear_observation: "Keine wolkenfreie Aufnahme im Zeitraum.",
+  scene_read_failed: "Mindestens eine Satellitenszene war nicht lesbar und wurde übersprungen.",
 };
 
 const REASON_TEXT: Record<string, string> = {
@@ -25,11 +26,16 @@ export default function Demand({ payload }: Props) {
   const weekM3 = payload.week_m3;
   const balance = payload.balance_mm;
   const status = payload.status ?? "unavailable";
-  const flags = (payload.flags ?? []).filter(Boolean);
   const cover = payload.cover;
   const kcb = payload.kcb;
   const canopyDate = payload.canopy_date;
-  const age = payload.canopy_age_days;
+  const age = daysSince(canopyDate) ?? payload.canopy_age_days;
+  const flags = Array.from(
+    new Set((payload.flags ?? []).filter((f): f is string => Boolean(f) && f !== "stale_canopy"))
+  );
+  if (age != null && age > 21) flags.push("stale_canopy");
+  const canopyParsed = parseDateOnly(canopyDate);
+  const canopyLabel = canopyParsed ? canopyParsed.toLocaleDateString("de-DE") : canopyDate;
   const maxEtc = Math.max(1, ...etc.map((v) => v ?? 0));
   const maxRain = Math.max(1, ...rain.map((v) => v ?? 0));
 
@@ -115,8 +121,8 @@ export default function Demand({ payload }: Props) {
           </div>
 
           <p className="muted small">
-            Kcb {kcb != null ? kcb.toLocaleString("de-DE") : "–"} · Stand {canopyDate ?? "–"}
-            {age != null ? ` (${age} Tage alt)` : ""}
+            Kcb {kcb != null ? kcb.toLocaleString("de-DE") : "–"} · Stand {canopyLabel ?? "–"}
+            {age != null ? ` (${age} ${age === 1 ? "Tag" : "Tage"} alt)` : ""}
             {status === "partial" ? " · Vorhersage unvollständig" : ""}
           </p>
         </>

@@ -26,13 +26,11 @@ function baseStyle(): StyleSpecification {
         ],
         tileSize: 256,
         maxzoom: 19,
-        attribution: "Luftbilder © Esri, Maxar, Earthstar Geographics",
       },
       osm: {
         type: "raster",
         tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
         tileSize: 256,
-        attribution: "© OpenStreetMap-Mitwirkende",
       },
     },
     layers: [
@@ -125,6 +123,9 @@ export default function Map({ basemap, geometry, focus, onPoint, onPolygon }: Pr
       style,
       center: [10.0, 51.2],
       zoom: 5.4,
+      // Eigene, layerabhängige Attribution (siehe unten). MapLibre würde sonst
+      // Quellen-Attributionen anzeigen, die nicht zur sichtbaren Ebene passen.
+      attributionControl: false,
     });
     instance.addControl(new maplibregl.NavigationControl(), "top-left");
     instance.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
@@ -271,6 +272,24 @@ export default function Map({ basemap, geometry, focus, onPoint, onPolygon }: Pr
     setDrawing(false);
   };
 
+  const attribution =
+    layer === "satellite" ? (
+      <>
+        Luftbilder ©{" "}
+        <a href="https://www.esri.com" target="_blank" rel="noreferrer">
+          Esri
+        </a>
+        , Maxar, Earthstar Geographics
+      </>
+    ) : layer === "osm" ? (
+      <>
+        ©{" "}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+          OpenStreetMap-Mitwirkende
+        </a>
+      </>
+    ) : null;
+
   return (
     <div className="map">
       <div ref={container} style={{ position: "absolute", inset: 0 }} />
@@ -341,6 +360,8 @@ export default function Map({ basemap, geometry, focus, onPoint, onPolygon }: Pr
           Luftbilder deines Landes.
         </div>
       )}
+
+      {attribution && <div className="map-attribution">{attribution}</div>}
     </div>
   );
 }

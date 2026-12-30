@@ -48,6 +48,7 @@ export default function App() {
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [view, setView] = useState<"map" | "fields">("map");
   const [overviewFields, setOverviewFields] = useState<FieldOverview[]>([]);
+  const [overviewLoaded, setOverviewLoaded] = useState(false);
   const [jobError, setJobError] = useState("");
   const [query, setQuery] = useState("");
   const [place, setPlace] = useState("");
@@ -120,8 +121,16 @@ export default function App() {
       setOverviewFields(r.fields);
     } catch {
       /* Übersicht bleibt beim letzten Stand */
+    } finally {
+      setOverviewLoaded(true);
     }
   }, []);
+
+  // Übersicht schon beim Start laden, damit der Wechsel auf „Übersicht“ nicht
+  // kurz „Noch keine Felder“ zeigt.
+  useEffect(() => {
+    loadOverview();
+  }, [loadOverview]);
 
   const analyse = async (id: number) => {
     setJobError("");
@@ -293,7 +302,7 @@ export default function App() {
   );
 
   return (
-    <div className="app">
+    <div className={view === "map" ? "app map-view" : "app"}>
       <header>
         <div className="brand">
           <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -344,7 +353,12 @@ export default function App() {
             Übersicht{fields.length > 0 ? ` (${fields.length})` : ""}
           </button>
         </nav>
-        <span className="chip">{config.state === "none" ? "kein Bundesland" : config.state}</span>
+        <span
+          className={config.state === "none" ? "chip state-none" : "chip"}
+          title={config.state === "none" ? "kein Bundesland" : `Bundesland: ${config.state}`}
+        >
+          {config.state === "none" ? "kein Bundesland" : config.state}
+        </span>
       </header>
       {error && (
         <p className="flag banner global-banner" role="alert">
@@ -359,13 +373,14 @@ export default function App() {
             selectedId={selected?.id ?? null}
             runningId={runningId}
             progress={progress}
+            loading={!overviewLoaded}
             onOpen={openFromOverview}
             onRerun={analyse}
             onDelete={remove}
           />
         </main>
       ) : (
-        <main>
+        <main className="map-main">
         <Map
           basemap={config.basemap}
           geometry={
@@ -472,7 +487,11 @@ export default function App() {
                   {progress.total > 0
                     ? `Szenen ${progress.done}/${progress.total} gelesen`
                     : "Sentinel-2 wird gesucht…"}
-                  {" · "}beim ersten Mal 2–6 Minuten, bitte Fenster offen lassen
+                  {" · "}
+                  {selected.land_use === "gruenland"
+                    ? "Grünland: bis 84 Szenen, ca. 5–10 Minuten"
+                    : "beim ersten Mal 2–6 Minuten"}
+                  {", bitte Fenster offen lassen"}
                 </p>
               )}
               {jobError && <p className="flag">Analyse fehlgeschlagen: {jobError}</p>}

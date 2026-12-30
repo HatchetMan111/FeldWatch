@@ -1,5 +1,5 @@
 import { FieldOverview } from "./api";
-import { formatDateOnly, parseDateOnly } from "./dates";
+import { daysSince } from "./dates";
 import { formatDate, formatHa } from "./App";
 
 interface Props {
@@ -7,6 +7,7 @@ interface Props {
   selectedId: number | null;
   runningId: number | null;
   progress: { done: number; total: number };
+  loading?: boolean;
   onOpen: (id: number) => void;
   onRerun: (id: number) => void;
   onDelete: (field: FieldOverview) => void;
@@ -15,9 +16,8 @@ interface Props {
 const STALE_DAYS = 21;
 
 function relativeDays(iso: string | null | undefined): string {
-  const parsed = parseDateOnly(iso);
-  if (!parsed) return "";
-  const days = Math.floor((Date.now() - parsed.getTime()) / 86_400_000);
+  const days = daysSince(iso);
+  if (days == null) return "";
   if (days <= 0) return "heute";
   if (days === 1) return "gestern";
   return `vor ${days} Tagen`;
@@ -35,6 +35,7 @@ export default function Overview({
   selectedId,
   runningId,
   progress,
+  loading = false,
   onOpen,
   onRerun,
   onDelete,
@@ -43,11 +44,13 @@ export default function Overview({
     return (
       <div className="overview">
         <div className="card overview-empty">
-          <h3>Noch keine Felder</h3>
-          <p className="muted">
-            Wechsle zur Karte, zeichne dein Feld (mindestens 3 Punkte) oder tippe auf einen
-            Feldblock, und speichere es. Danach erscheint es hier mit allen Werten.
-          </p>
+          <h3>{loading ? "Felder werden geladen…" : "Noch keine Felder"}</h3>
+          {!loading && (
+            <p className="muted">
+              Wechsle zur Karte, zeichne dein Feld (mindestens 3 Punkte) oder tippe auf einen
+              Feldblock, und speichere es. Danach erscheint es hier mit allen Werten.
+            </p>
+          )}
         </div>
       </div>
     );
@@ -60,8 +63,8 @@ export default function Overview({
       <div className="overview-head">
         <h2>Meine Felder ({fields.length})</h2>
         <span className="muted small">
-          Analyse pro Feld: Satellitenbilder der letzten 24 Monate auswerten, danach Wasserbedarf
-          und Wetter für die nächsten 7 Tage.
+          Analyse pro Feld: Satellitenbilder der letzten 24 Monate auswerten (Grünland bis 84
+          Szenen), danach Wasserbedarf und Wetter für die nächsten 7 Tage.
         </span>
       </div>
       <div className="ov-grid">
@@ -72,8 +75,8 @@ export default function Overview({
           const grass = f.grassland;
           const fmt = (v: number | null | undefined, digits = 1) =>
             v == null ? "–" : v.toLocaleString("de-DE", { maximumFractionDigits: digits });
-          const stale =
-            demand?.canopy_age_days != null && demand.canopy_age_days > STALE_DAYS;
+          const canopyAge = daysSince(demand?.canopy_date) ?? demand?.canopy_age_days ?? null;
+          const stale = canopyAge != null && canopyAge > STALE_DAYS;
           return (
             <div key={f.id} className={`card ov-card${f.id === selectedId ? " active" : ""}`}>
               <div className="card-head">
@@ -147,7 +150,7 @@ export default function Overview({
                 )}
                 {stale && (
                   <span className="ov-chip warn" title="Letzte klare Aufnahme älter als 21 Tage">
-                    veraltet ({demand?.canopy_age_days} Tage)
+                    veraltet ({canopyAge} Tage)
                   </span>
                 )}
                 {demand?.status === "partial" && (

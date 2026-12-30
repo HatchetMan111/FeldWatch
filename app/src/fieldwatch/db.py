@@ -4,6 +4,7 @@ import json
 import sqlite3
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
 SCHEMA = """
@@ -189,6 +190,14 @@ def overview_fields(conn) -> list[dict]:
         demand_payload = row["demand_payload"]
         if demand_payload:
             demand = json.loads(demand_payload)
+            canopy_date = demand.get("canopy_date")
+            if canopy_date:
+                try:
+                    demand["canopy_age_days"] = max(
+                        0, (date.today() - date.fromisoformat(canopy_date)).days
+                    )
+                except (TypeError, ValueError):
+                    pass
             data["demand"] = {key: demand.get(key) for key in DEMAND_SUMMARY_KEYS}
         else:
             data["demand"] = None

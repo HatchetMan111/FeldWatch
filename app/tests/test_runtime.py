@@ -152,6 +152,44 @@ def test_refresh_demand_keeps_weather_fields(conn, tmp_path):
     assert payload["balance_mm"] == pytest.approx(round(7 * 1.0 - 7 * payload["kcb"] * 2.0, 2))
 
 
+def test_refresh_demand_ages_canopy_and_updates_stale_flag(conn, tmp_path):
+    from fieldwatch.runtime import refresh_demand_by_id
+
+    settings = Settings(data_dir=tmp_path)
+    field_id = create_field(conn, "A", SQUARE, 800_000.0, "NW")
+    analyse_field_by_id(
+        field_id, settings=settings, conn=conn, cache=FakeCache(),
+        clients=_clients(), today=date(2026, 10, 20)
+    )
+    initial = get_demand(conn, field_id)
+    assert initial["canopy_age_days"] == 19
+    assert "stale_canopy" not in initial.get("flags", [])
+
+    def dry_forecast(lat, lon, days):
+        return [DailyEto(f"2026-10-{20+i:02d}", 2.0, 0.0) for i in range(days)]
+
+    # 24 Tage nach der letzten Aufnahme: Alter und stale-Flag werden neu abgeleitet.
+    result = refresh_demand_by_id(
+        field_id, settings=settings, conn=conn,
+        clients={"forecast": dry_forecast}, today=date(2026, 10, 25),
+    )
+    assert result["canopy_age_days"] == 24
+    assert "stale_canopy" in result["flags"]
+    assert "stale_canopy" in get_demand(conn, field_id)["flags"]
+
+    # Ein frueherer Refresh entfernt das Flag wieder, andere Flags bleiben.
+    stored = get_demand(conn, field_id)
+    stored["flags"].append("scene_read_failed")
+    save_demand(conn, field_id, stored)
+    result = refresh_demand_by_id(
+        field_id, settings=settings, conn=conn,
+        clients={"forecast": dry_forecast}, today=date(2026, 10, 21),
+    )
+    assert result["canopy_age_days"] == 20
+    assert "stale_canopy" not in result["flags"]
+    assert "scene_read_failed" in result["flags"]
+
+
 def test_refresh_demand_skips_unanalysed_field(conn, tmp_path):
     from fieldwatch.runtime import refresh_demand_by_id
 

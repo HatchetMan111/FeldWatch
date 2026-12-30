@@ -22,3 +22,20 @@ export function formatDateOnly(iso: string | null | undefined): string {
   if (!parsed) return "";
   return parsed.toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
 }
+
+/** Ganze Tage seit einem Datum (lokale Mitternacht), null bei ungültigem Datum. */
+export function daysSince(iso: string | null | undefined): number | null {
+  const parsed = parseDateOnly(iso);
+  if (!parsed) return null;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(0, Math.floor((today.getTime() - parsed.getTime()) / 86_400_000));
+}
+
+/** Heutiges Datum als "YYYY-MM-DD" in lokaler Zeit (für input[type=date]). */
+export function todayIso(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}

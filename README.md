@@ -202,7 +202,7 @@ bash install/fieldwatch.sh --debug --ctid <CTID>
 
 ### Testprotokoll
 
-- `pytest`: 144 Tests, alle grün (inkl. Grünland-Modell, Mahd-Erkennung, Erntetagebuch-API, DB-Migration, Robustheits-/Race-Fixes)
+- `pytest`: 145 Tests, alle grün (inkl. Grünland-Modell, Mahd-Erkennung, Erntetagebuch-API, DB-Migration, Robustheits-/Race-Fixes)
 - `npm test`: 8 Tests, alle grün
 - `static-checks.sh`: OK
 - CLI-Smoke (51.2/7.0, 300 m, 12 Monate): 16 Beobachtungen, Demand 4,6 mm / 418 m³ (status `ok`), Dauer ca. 6 min beim ersten Lauf ohne Cache
@@ -212,6 +212,7 @@ bash install/fieldwatch.sh --debug --ctid <CTID>
 - Update-Modus (`--ctid <CTID>`): erfolgreich, bestehende Felder/Daten bleiben erhalten
 - Reboot-Test (`tests/reboot-test.sh`): `onboot=1`, Dienst, `/healthz` und Web-UI nach Reboot erreichbar
 - Kompletter Nutzerweg im LXC-Browser (v0.4.1): Ortssuche → Feld auf der Karte zeichnen → als Grünland speichern → Analyse über 84 Szenen / 24 Monate (ca. 7,5 min ohne Cache, 34 klare Beobachtungen) → Grünland-Karte, Aufwuchs/Schnitte/Erntetagebuch (Schnitt hinzufügen und löschen), Übersicht-Chips; keine Konsolenfehler; Wasserbedarf `ok`, Wetterhistorie und Saisonbeginn-Erkennung funktionieren
+- UI-/Bug-Audit (v0.4.2): Karten-Attribution passt zur aktiven Ebene (Luftbild: Esri/Maxar, Karte: OpenStreetMap); Aufnahmealter und „veraltet“-Hinweis werden dynamisch aus `canopy_date` berechnet (Frontend, Übersicht und stündlicher Wetter-Refresh); Übersicht lädt beim Start und zeigt keinen falschen „Noch keine Felder“-Zustand; Grünland-Dauerhinweis (5–10 min, bis 84 Szenen); mobiles Layout scrollt die ganze Seite (Karte → Zeitachse → vollständige Detailspalte) statt eines 176-px-Rollfensters, 390/360 px ohne horizontales Überlaufen; Diagramm bricht bei fehlenden Werten statt auf 0 zu fallen; 16-px-Formularfelder gegen iOS-Zoom
 
 Hinweis: Der erste Analyse-Lauf eines Feldes lädt die Sentinel-2-Ausschnitte
 von AWS (24 Monate, bis zu 36 Szenen; bei Grünland bis zu 84 Szenen fuer eine

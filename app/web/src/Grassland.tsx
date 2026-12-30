@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errMsg, GrassCut, GrasslandPayload, GrassSeriesPoint } from "./api";
-import { parseDateOnly } from "./dates";
+import { daysSince, parseDateOnly, todayIso } from "./dates";
 
 interface Props {
   fieldId: number;
@@ -80,16 +80,22 @@ function GrassChart({ payload }: { payload: GrasslandPayload }) {
     pts: GrassSeriesPoint[],
     yfn: (v: number) => number,
     pick: (p: GrassSeriesPoint) => number | null
-  ) =>
-    pts
-      .map((p, i) => {
-        const v = pick(p);
-        const safe = v == null ? 0 : v;
-        const idx = series.indexOf(p);
-        const xi = idx >= 0 ? x(idx) : x(i);
-        return `${i === 0 ? "M" : "L"}${xi.toFixed(1)},${yfn(safe).toFixed(1)}`;
-      })
-      .join(" ");
+  ) => {
+    let d = "";
+    let pen = false;
+    pts.forEach((p, i) => {
+      const v = pick(p);
+      if (v == null) {
+        pen = false;
+        return;
+      }
+      const idx = series.indexOf(p);
+      const xi = idx >= 0 ? x(idx) : x(i);
+      d += `${pen ? "L" : "M"}${xi.toFixed(1)},${yfn(v).toFixed(1)} `;
+      pen = true;
+    });
+    return d.trim();
+  };
 
   const yieldActual = pathOf(actual, yYield, (p) => p.yield_tha);
   const yieldForecast = forecast.length > 1 ? pathOf(forecast, yYield, (p) => p.yield_tha) : "";
@@ -221,12 +227,14 @@ function GrassChart({ payload }: { payload: GrasslandPayload }) {
                 className="chart-dot yield"
               />
             )}
-            <circle
-              cx={hoverX}
-              cy={yProtein(hovered.protein_pct)}
-              r={3.2}
-              className="chart-dot protein"
-            />
+            {hovered.protein_pct != null && (
+              <circle
+                cx={hoverX}
+                cy={yProtein(hovered.protein_pct)}
+                r={3.2}
+                className="chart-dot protein"
+              />
+            )}
           </g>
         )}
       </svg>
@@ -399,6 +407,8 @@ export default function Grassland({ fieldId, landUse, refreshKey, onChanged }: P
   const shownCuts = cuts.filter((c) => c.year === shownYear);
   const windowState = current.harvest_window.state;
   const flags = payload.flags ?? [];
+  const currentAge = daysSince(current.date) ?? current.age_days;
+  const staleGrass = flags.includes("stale_grassland") || (currentAge != null && currentAge > 21);
 
   const summaryLine =
     current.last_cut_date != null
@@ -417,7 +427,7 @@ export default function Grassland({ fieldId, landUse, refreshKey, onChanged }: P
           erneut“ starten.
         </p>
       )}
-      {flags.includes("stale_grassland") && (
+      {staleGrass && (
         <p className="flag">Letzte klare Aufnahme ist älter als 21 Tage.</p>
       )}
       {error && <p className="flag">{error}</p>}
@@ -483,7 +493,7 @@ export default function Grassland({ fieldId, landUse, refreshKey, onChanged }: P
           <p className="muted small">
             Aufwuchs = geschätzter Trockenmasse-Zuwachs seit dem letzten Schnitt bzw.
             Saisonbeginn. Gestrichelter Abschnitt: 7-Tage-Fortschreibung. Stand der letzten
-            Aufnahme: {fmtDate(current.date)} ({current.age_days} Tage alt).
+            Aufnahme: {fmtDate(current.date)} ({currentAge} {currentAge === 1 ? "Tag" : "Tage"} alt).
           </p>
         </div>
       )}
@@ -575,7 +585,7 @@ export default function Grassland({ fieldId, landUse, refreshKey, onChanged }: P
                     <input
                       type="date"
                       value={cut.date}
-                      max={payload.today}
+                      max={todayIso()}
                       disabled={busy}
                       aria-label={`Datum Schnitt ${shortDate(cut.date)}`}
                       onChange={(e) => {
@@ -637,7 +647,7 @@ export default function Grassland({ fieldId, landUse, refreshKey, onChanged }: P
               type="date"
               value={newDate}
               onChange={(e) => setNewDate(e.target.value)}
-              max={payload.today}
+              max={todayIso()}
               aria-label="Datum für neuen Schnitt"
               disabled={busy}
             />

@@ -190,6 +190,7 @@ def refresh_demand_by_id(
     settings: Settings,
     conn,
     clients: dict | None = None,
+    today: date | None = None,
 ) -> dict:
     """Aktualisiert nur die Wetterprognose eines Felds.
 
@@ -208,9 +209,28 @@ def refresh_demand_by_id(
     lon, lat = centroid(field["geometry"])
     forecast = clients["forecast"](lat, lon, settings.forecast_days)
     demand = demand_from(float(kcb), forecast, field["area_m2"])
-    for key in ("cover", "canopy_date", "canopy_age_days", "flags"):
+    for key in ("cover", "canopy_date"):
         if key in stored:
             demand[key] = stored[key]
+
+    # Alter des Bewuchs-Stands und stale_canopy altern mit der Zeit. Ohne
+    # Neuberechnung wuerde der stuendliche Wetter-Refresh die beim
+    # Analyse-Lauf eingefrorenen Werte ewig mitschleppen.
+    today = today or date.today()
+    age = stored.get("canopy_age_days")
+    canopy_date = stored.get("canopy_date")
+    if canopy_date:
+        try:
+            age = max(0, (today - date.fromisoformat(str(canopy_date))).days)
+        except ValueError:
+            pass
+    if age is not None:
+        demand["canopy_age_days"] = age
+    if "flags" in stored:
+        flags = [flag for flag in stored.get("flags") or [] if flag != "stale_canopy"]
+        if age is not None and age > settings.stale_days:
+            flags.append("stale_canopy")
+        demand["flags"] = flags
     # Status analog zur Analyse ableiten — ohne ihn zeigt die UI trotz
     # frischer Daten "Keine belastbare Berechnung" an.
     missing = demand["missing_days"]

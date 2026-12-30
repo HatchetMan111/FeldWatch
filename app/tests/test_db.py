@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 import pytest
 
 from fieldwatch.db import (
@@ -113,9 +115,10 @@ def test_overview_fields_joins_last_obs_and_demand(conn):
         {"date": "2026-06-10", "median_ndvi": 0.40, "clear_pct": 0.9, "pixels": 100},
         {"date": "2026-07-01", "median_ndvi": 0.62, "clear_pct": 0.9, "pixels": 100},
     ])
+    canopy_date = (date.today() - timedelta(days=10)).isoformat()
     save_demand(conn, field_id, {
         "status": "ok", "week_mm": 25.8, "balance_mm": -2.3,
-        "cover": 0.6, "canopy_date": "2026-07-01", "canopy_age_days": 10,
+        "cover": 0.6, "canopy_date": canopy_date, "canopy_age_days": 999,
         "kcb": 0.82, "missing_days": 0,
     })
     rows = overview_fields(conn)
