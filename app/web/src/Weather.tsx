@@ -1,3 +1,4 @@
+import { Check, CloudRain, Sprout, Thermometer, Tractor, TriangleAlert, Wind, X } from "lucide-react";
 import { DemandPayload } from "./api";
 import { formatDateOnly, weekdayOf } from "./dates";
 
@@ -54,7 +55,7 @@ export default function Weather({ payload }: Props) {
           ))}
         </div>
         <div className="w-row" role="row" title="Tiefst- und Höchsttemperatur (°C)">
-          <span className="w-label" title="Tiefst-/Höchsttemperatur">🌡 °C</span>
+          <span className="w-label" title="Tiefst-/Höchsttemperatur"><Thermometer size={14} aria-hidden="true" /> °C</span>
           {dates.map((_, i) => (
             <span
               key={`t-${i}`}
@@ -65,7 +66,7 @@ export default function Weather({ payload }: Props) {
           ))}
         </div>
         <div className="w-row" role="row" title="Maximale Windgeschwindigkeit (km/h)">
-          <span className="w-label" title="Maximaler Wind">💨 km/h</span>
+          <span className="w-label" title="Maximaler Wind"><Wind size={14} aria-hidden="true" /> km/h</span>
           {dates.map((_, i) => (
             <span
               key={`w-${i}`}
@@ -76,7 +77,7 @@ export default function Weather({ payload }: Props) {
           ))}
         </div>
         <div className="w-row" role="row" title="Maximales Regenrisiko (%)">
-          <span className="w-label" title="Regenrisiko">💧 %</span>
+          <span className="w-label" title="Regenrisiko"><CloudRain size={14} aria-hidden="true" /> %</span>
           {dates.map((_, i) => (
             <span key={`p-${i}`} className="w-val">
               {num(prob[i])}
@@ -84,7 +85,7 @@ export default function Weather({ payload }: Props) {
           ))}
         </div>
         <div className="w-row" role="row" title="Bodentemperatur 0–7 cm (°C)">
-          <span className="w-label" title="Bodentemperatur 0–7 cm">🌱 °C</span>
+          <span className="w-label" title="Bodentemperatur 0–7 cm"><Sprout size={14} aria-hidden="true" /> °C</span>
           {dates.map((_, i) => (
             <span
               key={`s-${i}`}
@@ -103,12 +104,22 @@ export default function Weather({ payload }: Props) {
           ))}
         </div>
         <div className="w-row w-spray" title="Spritzen möglich bei Wind < 20 km/h und Regenrisiko ≤ 30 %">
-          <span className="w-label" title="Spritzen möglich?">🚜</span>
+          <span className="w-label" title="Spritzen möglich?" aria-label="Spritzen möglich?"><Tractor size={14} aria-hidden="true" /><span className="sr-only">Spritzen möglich?</span></span>
           {dates.map((_, i) => {
             const ok = sprayOk(i);
             return (
-              <span key={`sp-${i}`} className={`w-val${ok === true ? " good" : ok === false ? " warn" : ""}`}>
-                {ok === true ? "✓" : ok === false ? "✗" : "–"}
+              <span
+                key={`sp-${i}`}
+                className={`w-val${ok === true ? " good" : ok === false ? " warn" : ""}`}
+                aria-label={ok === true ? "ja" : ok === false ? "nein" : "unklar"}
+              >
+                {ok === true ? (
+                  <Check size={15} aria-hidden="true" />
+                ) : ok === false ? (
+                  <X size={15} aria-hidden="true" />
+                ) : (
+                  "–"
+                )}
               </span>
             );
           })}
@@ -120,7 +131,10 @@ export default function Weather({ payload }: Props) {
           ? `Spritzen-Fenster: ${sprayDays.map((d) => weekdayOf(d)).join(", ")}`
           : "Spritzen-Fenster: diese Woche ungünstig (Wind/Regenrisiko)"}
         {frostDays.length > 0 && (
-          <> · ⚠ Frost: {frostDays.map((d) => weekdayOf(d)).join(", ")}</>
+          <>
+            {" "}· <TriangleAlert size={12} aria-hidden="true" /> Frost:{" "}
+            {frostDays.map((d) => weekdayOf(d)).join(", ")}
+          </>
         )}
       </p>
       <p className="muted small">

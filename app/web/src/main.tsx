@@ -8,3 +8,12 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <App />
   </React.StrictMode>
 );
+
+// Service Worker nur im Produktions-Build und in Secure Contexts (HTTPS/localhost).
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch((error) => {
+      console.warn("Service Worker konnte nicht registriert werden:", error);
+    });
+  });
+}

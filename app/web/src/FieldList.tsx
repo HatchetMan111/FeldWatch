@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Check, Pencil, X } from "lucide-react";
 import { FieldSummary } from "./api";
 import { formatDate, formatHa } from "./App";
 
@@ -48,7 +49,7 @@ export default function FieldList({ fields, selectedId, onSelect, onRename, onDe
                   maxLength={120}
                 />
                 <button type="submit" className="icon-btn" title="Name speichern" aria-label="Name speichern">
-                  ✓
+                  <Check size={16} aria-hidden="true" />
                 </button>
               </form>
             ) : (
@@ -70,7 +71,7 @@ export default function FieldList({ fields, selectedId, onSelect, onRename, onDe
                       setEditingId(f.id);
                     }}
                   >
-                    ✎
+                    <Pencil size={16} aria-hidden="true" />
                   </button>
                   <button
                     className="icon-btn danger"
@@ -78,7 +79,7 @@ export default function FieldList({ fields, selectedId, onSelect, onRename, onDe
                     aria-label={`${f.name} löschen`}
                     onClick={() => onDelete(f)}
                   >
-                    ✕
+                    <X size={16} aria-hidden="true" />
                   </button>
                 </span>
               </>

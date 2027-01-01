@@ -3,19 +3,25 @@
 # fieldwatch-inner.sh - laeuft INNERHALB des LXC.
 # Installiert FieldWatch, schreibt die systemd-Unit und startet den Dienst.
 #
-set -euo pipefail
+set -Eeuo pipefail
+
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export DEBIAN_FRONTEND=noninteractive
+export LANG="C.UTF-8"
+export LC_ALL="C.UTF-8"
 
 APP_ID="fieldwatch"
 APP_DIR="/opt/fieldwatch"
 DATA_DIR="/var/lib/fieldwatch"
 CONF_DIR="/etc/fieldwatch"
+CONF_FILE="${CONF_DIR}/config.env"
 PORT="8080"
 STATE_CODE="none"
 BASEMAP="local"
 REPO_URL="https://github.com/HatchetMan111/FeldWatch"
 REPO_REF="main"
 DEBUG=0
-LOG_FILE="/var/log/fieldwatch-install.log"
+LOG_FILE="${FIELDWATCH_LOG_FILE:-/var/log/fieldwatch-install.log}"
 
 msg_info()  { echo -e "\e[34m[INFO]\e[0m  $*"; }
 msg_ok()    { echo -e "\e[32m[OK]\e[0m    $*"; }
@@ -47,11 +53,11 @@ trap 'on_error $? $LINENO "$BASH_COMMAND"' ERR
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --port) PORT="$2"; shift 2;;
-    --state) STATE_CODE="$2"; shift 2;;
-    --basemap) BASEMAP="$2"; shift 2;;
-    --repo) REPO_URL="$2"; shift 2;;
-    --ref) REPO_REF="$2"; shift 2;;
+    --port) [[ $# -ge 2 ]] || die "Option $1 braucht einen Wert"; PORT="$2"; shift 2;;
+    --state) [[ $# -ge 2 ]] || die "Option $1 braucht einen Wert"; STATE_CODE="$2"; shift 2;;
+    --basemap) [[ $# -ge 2 ]] || die "Option $1 braucht einen Wert"; BASEMAP="$2"; shift 2;;
+    --repo) [[ $# -ge 2 ]] || die "Option $1 braucht einen Wert"; REPO_URL="$2"; shift 2;;
+    --ref) [[ $# -ge 2 ]] || die "Option $1 braucht einen Wert"; REPO_REF="$2"; shift 2;;
     --debug) DEBUG=1; shift;;
     *) die "Unbekannte Option: $1";;
   esac
@@ -67,11 +73,26 @@ fi
 
 msg_info "FieldWatch Installation startet (Port ${PORT}, Land ${STATE_CODE})"
 
+apt_get() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if apt-get -o DPkg::Lock::Timeout=60 "$@"; then
+      return 0
+    fi
+    msg_warn "apt-get fehlgeschlagen (Versuch ${attempt}/5), warte 10s"
+    sleep 10
+  done
+  return 1
+}
+
 msg_info "Pakete aktualisieren"
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq ca-certificates curl git python3 python3-venv python3-dev \
-  build-essential gdal-bin libgdal-dev sqlite3 ufw jq >/dev/null
+PACKAGES=(ca-certificates curl git python3 python3-venv python3-dev build-essential gdal-bin libgdal-dev sqlite3 ufw jq)
+apt_get update -qq >/dev/null 2>&1 || die "apt-get update fehlgeschlagen"
+apt_get install -y -qq "${PACKAGES[@]}" >/dev/null || die "Paketinstallation fehlgeschlagen"
+apt-get check >/dev/null 2>&1 || die "apt-get check meldet defekte Abhaengigkeiten"
+for pkg in "${PACKAGES[@]}"; do
+  dpkg -s "$pkg" >/dev/null 2>&1 || die "Paket ${pkg} ist nach der Installation nicht vorhanden"
+done
 msg_ok "Pakete installiert"
 
 if ! id "$APP_ID" >/dev/null 2>&1; then
@@ -84,8 +105,17 @@ chown -R "$APP_ID:$APP_ID" "$DATA_DIR"
 
 msg_info "Code laden von ${REPO_URL} (${REPO_REF})"
 TMP_DIR="$(mktemp -d)"
-git clone --depth 1 --branch "$REPO_REF" "$REPO_URL" "$TMP_DIR/src" \
-  || die "git clone fehlgeschlagen: ${REPO_URL} (${REPO_REF})"
+clone_ok=0
+for attempt in 1 2 3; do
+  rm -rf "$TMP_DIR/src"
+  if git clone --depth 1 --branch "$REPO_REF" "$REPO_URL" "$TMP_DIR/src"; then
+    clone_ok=1
+    break
+  fi
+  msg_warn "git clone fehlgeschlagen (Versuch ${attempt}/3), warte 5s"
+  sleep 5
+done
+[[ "$clone_ok" == "1" ]] || die "git clone fehlgeschlagen: ${REPO_URL} (${REPO_REF})"
 rm -rf "${APP_DIR:?}/"*
 cp -a "$TMP_DIR/src/app/." "$APP_DIR/"
 mkdir -p "$APP_DIR/data"
@@ -104,23 +134,42 @@ python3 -m venv "$APP_DIR/venv"
 msg_ok "Python-Abhaengigkeiten installiert"
 
 msg_info "Konfiguration schreiben"
-cat > "$CONF_DIR/config.env" <<EOF
-FIELDWATCH_STATE=${STATE_CODE}
-FIELDWATCH_PORT=${PORT}
-FIELDWATCH_BASEMAP=${BASEMAP}
-FIELDWATCH_DATA_DIR=${DATA_DIR}
-FIELDWATCH_REPO_REF=${REPO_REF}
-FIELDWATCH_SCHEDULER=1
-EOF
-chmod 600 "$CONF_DIR/config.env"
-chown root:root "$CONF_DIR/config.env"
-msg_ok "Konfiguration in ${CONF_DIR}/config.env"
+touch "$CONF_FILE"
+chmod 600 "$CONF_FILE"
+upsert_conf() {
+  local key="$1" value="$2" tmp
+  tmp="$(mktemp)"
+  awk -v key="$key" -v value="$value" '
+    BEGIN { done = 0 }
+    index($0, key "=") == 1 {
+      if (!done) { print key "=" value; done = 1 }
+      next
+    }
+    { print }
+    END { if (!done) print key "=" value }
+  ' "$CONF_FILE" > "$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$CONF_FILE"
+}
+upsert_conf FIELDWATCH_STATE "$STATE_CODE"
+upsert_conf FIELDWATCH_PORT "$PORT"
+upsert_conf FIELDWATCH_BASEMAP "$BASEMAP"
+upsert_conf FIELDWATCH_DATA_DIR "$DATA_DIR"
+upsert_conf FIELDWATCH_REPO_REF "$REPO_REF"
+upsert_conf FIELDWATCH_SCHEDULER "1"
+chmod 600 "$CONF_FILE"
+chown root:root "$CONF_FILE"
+msg_ok "Konfiguration in ${CONF_FILE}"
+
+if command -v timedatectl >/dev/null 2>&1; then
+  timedatectl set-timezone Europe/Berlin >/dev/null 2>&1 || true
+fi
 
 msg_info "systemd-Unit installieren"
 sed -e "s|@APP_DIR@|${APP_DIR}|g" -e "s|@APP_PORT@|${PORT}|g" \
   "$APP_DIR/systemd/fieldwatch.service" > "/etc/systemd/system/${APP_ID}.service"
 systemctl daemon-reload
-systemctl enable "$APP_ID" >/dev/null 2>&1
+systemctl enable "$APP_ID" >/dev/null 2>&1 || die "Dienst konnte nicht aktiviert werden"
 systemctl restart "$APP_ID"
 msg_ok "Dienst ${APP_ID}.service aktiviert"
 

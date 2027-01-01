@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import { SeriesPoint } from "./api";
 import { parseDateOnly } from "./dates";
 
@@ -76,7 +77,8 @@ export default function Series({ series }: Props) {
             </span>
             {(hovered.anomalies ?? []).map((a) => (
               <span key={a.type} className="tip-warn">
-                ⚠ {a.type === "sudden_drop" ? "Einbruch" : "unter Vorjahre"}
+                <TriangleAlert size={12} aria-hidden="true" />{" "}
+                {a.type === "sudden_drop" ? "Einbruch" : "unter Vorjahre"}
               </span>
             ))}
           </div>

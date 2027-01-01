@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { WifiOff } from "lucide-react";
 import {
   Anomaly,
   api,
@@ -49,6 +50,9 @@ export default function App() {
   const [view, setView] = useState<"map" | "fields">("map");
   const [overviewFields, setOverviewFields] = useState<FieldOverview[]>([]);
   const [overviewLoaded, setOverviewLoaded] = useState(false);
+  const [online, setOnline] = useState(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine
+  );
   const [jobError, setJobError] = useState("");
   const [query, setQuery] = useState("");
   const [place, setPlace] = useState("");
@@ -66,6 +70,17 @@ export default function App() {
     api.fields()
       .then((r) => setFields(r.fields))
       .catch((e) => setError(errMsg(e)));
+  }, []);
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
   }, []);
 
   const pick = useCallback(async (lon: number, lat: number) => {
@@ -324,7 +339,7 @@ export default function App() {
             placeholder="PLZ, Ort oder Adresse suchen…"
             aria-label="PLZ, Ort oder Adresse"
           />
-          <button type="submit">Suchen</button>
+          <button type="submit" disabled={!online}>Suchen</button>
         </form>
         <nav className="view-nav" aria-label="Ansicht">
           <button
@@ -360,6 +375,13 @@ export default function App() {
           {config.state === "none" ? "kein Bundesland" : config.state}
         </span>
       </header>
+      {!online && (
+        <p className="flag banner offline-banner" role="status">
+          <WifiOff size={16} aria-hidden="true" />
+          Offline: Sentinel-2, Open-Meteo und die Ortssuche brauchen Internet. Analyse, Speichern
+          und Aktualisieren sind erst nach Verbindung wieder möglich.
+        </p>
+      )}
       {error && (
         <p className="flag banner global-banner" role="alert">
           {error}
@@ -374,6 +396,7 @@ export default function App() {
             runningId={runningId}
             progress={progress}
             loading={!overviewLoaded}
+            online={online}
             onOpen={openFromOverview}
             onRerun={analyse}
             onDelete={remove}
@@ -434,7 +457,11 @@ export default function App() {
                 <option value="acker">Acker / Feldfrucht</option>
                 <option value="gruenland">Grünland (Wiese, Weide)</option>
               </select>
-              <button type="submit" disabled={saving}>
+              <button
+                type="submit"
+                disabled={saving || !online}
+                title={!online ? "Offline – bitte Internetverbindung herstellen" : undefined}
+              >
                 {saving ? "Speichert…" : "Speichern & analysieren"}
               </button>
               <button type="button" className="ghost discard" onClick={() => setDraft(null)}>
@@ -468,7 +495,8 @@ export default function App() {
               </label>
               <button
                 onClick={() => analyse(selected.id)}
-                disabled={runningId === selected.id}
+                disabled={runningId === selected.id || !online}
+                title={!online ? "Offline – bitte Internetverbindung herstellen" : undefined}
               >
                 {runningId === selected.id ? "Analyse läuft…" : "Satelliten-Analyse starten"}
               </button>

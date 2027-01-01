@@ -1,3 +1,4 @@
+import { TriangleAlert } from "lucide-react";
 import { Anomaly } from "./api";
 import { formatDate } from "./App";
 
@@ -9,7 +10,7 @@ const TYPE_LABEL: Record<string, string> = {
 export default function Anomalies({ items }: { items: Anomaly[] }) {
   return (
     <section className="card warn-card">
-      <h3>⚠ Auffälligkeiten</h3>
+      <h3><TriangleAlert size={18} aria-hidden="true" /> Auffälligkeiten</h3>
       <ul className="anomaly-list">
         {items.slice(0, 6).map((a, i) => (
           <li key={`${a.date}-${a.type}-${i}`}>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Sprout, X } from "lucide-react";
 import { api, errMsg, GrassCut, GrasslandPayload, GrassSeriesPoint } from "./api";
 import { daysSince, parseDateOnly, todayIso } from "./dates";
 
@@ -548,7 +549,7 @@ export default function Grassland({ fieldId, landUse, refreshKey, onChanged }: P
         <div className="grass-pane">
           <div className="diary-season">
             <span>
-              🌱 Vegetationsbeginn {year.year}:{" "}
+              <Sprout size={15} aria-hidden="true" /> Vegetationsbeginn {year.year}:{" "}
               <strong>
                 {payload.season_start?.date ? fmtDate(payload.season_start.date) : "nicht erkannt"}
               </strong>
@@ -610,7 +611,7 @@ export default function Grassland({ fieldId, landUse, refreshKey, onChanged }: P
                             run(() => api.patchCut(fieldId, cut.id, { confirmed: true }))
                           }
                         >
-                          ✓
+                          <Check size={16} aria-hidden="true" />
                         </button>
                       )}
                       <button
@@ -624,7 +625,7 @@ export default function Grassland({ fieldId, landUse, refreshKey, onChanged }: P
                           }
                         }}
                       >
-                        ✕
+                        <X size={16} aria-hidden="true" />
                       </button>
                     </span>
                   </li>

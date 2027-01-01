@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Pause, Play } from "lucide-react";
 import { Frame, decodeFrame, interpolate, positionFor, ramp } from "./frames";
 
 interface Props {
@@ -77,7 +78,7 @@ export default function Timeline({ frames, index, t, onChange, playing, onToggle
         }}
       />
       <button className="play-btn" onClick={onToggle} aria-label={playing ? "Pause" : "Abspielen"}>
-        {playing ? "❚❚" : "▶"}
+        {playing ? <Pause size={20} aria-hidden="true" /> : <Play size={20} aria-hidden="true" />}
       </button>
     </div>
   );

@@ -1,3 +1,4 @@
+import { RefreshCw, X } from "lucide-react";
 import { FieldOverview } from "./api";
 import { daysSince } from "./dates";
 import { formatDate, formatHa } from "./App";
@@ -8,6 +9,7 @@ interface Props {
   runningId: number | null;
   progress: { done: number; total: number };
   loading?: boolean;
+  online?: boolean;
   onOpen: (id: number) => void;
   onRerun: (id: number) => void;
   onDelete: (field: FieldOverview) => void;
@@ -36,6 +38,7 @@ export default function Overview({
   runningId,
   progress,
   loading = false,
+  online = true,
   onOpen,
   onRerun,
   onDelete,
@@ -178,8 +181,19 @@ export default function Overview({
                 </div>
               )}
               <div className="ov-actions">
-                <button onClick={() => onRerun(f.id)} disabled={running}>
-                  {running ? "Analyse läuft…" : f.last_obs ? "↻ Analyse erneut" : "↻ Analyse starten"}
+                <button
+                  onClick={() => onRerun(f.id)}
+                  disabled={running || !online}
+                  title={!online ? "Offline – bitte Internetverbindung herstellen" : undefined}
+                >
+                  {running ? (
+                    "Analyse läuft…"
+                  ) : (
+                    <>
+                      <RefreshCw size={15} aria-hidden="true" />
+                      {f.last_obs ? " Analyse erneut" : " Analyse starten"}
+                    </>
+                  )}
                 </button>
                 <button className="ghost" onClick={() => onOpen(f.id)}>
                   Auf Karte öffnen
@@ -190,7 +204,7 @@ export default function Overview({
                   aria-label={`${f.name} löschen`}
                   onClick={() => onDelete(f)}
                 >
-                  ✕
+                  <X size={16} aria-hidden="true" />
                 </button>
               </div>
             </div>

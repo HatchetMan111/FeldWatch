@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Query
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -419,6 +419,40 @@ def create_app(settings: Settings | None = None, *, conn=None, deps: dict | None
         }
 
     if WEB_DIST.exists():
+        @api.get("/", include_in_schema=False)
+        @api.get("/index.html", include_in_schema=False)
+        def index_html():
+            return FileResponse(
+                WEB_DIST / "index.html",
+                media_type="text/html; charset=utf-8",
+                headers={"Cache-Control": "no-cache"},
+            )
+
+        @api.get("/manifest.webmanifest", include_in_schema=False)
+        def manifest():
+            path = WEB_DIST / "manifest.webmanifest"
+            if not path.exists():
+                return _error(404, "not_found", "Manifest fehlt")
+            return FileResponse(
+                path,
+                media_type="application/manifest+json",
+                headers={"Cache-Control": "no-cache"},
+            )
+
+        @api.get("/sw.js", include_in_schema=False)
+        def service_worker():
+            path = WEB_DIST / "sw.js"
+            if not path.exists():
+                return _error(404, "not_found", "Service Worker fehlt")
+            return FileResponse(
+                path,
+                media_type="text/javascript; charset=utf-8",
+                headers={
+                    "Cache-Control": "no-cache, no-store, must-revalidate",
+                    "Service-Worker-Allowed": "/",
+                },
+            )
+
         api.mount("/", StaticFiles(directory=str(WEB_DIST), html=True), name="web")
     else:
 

@@ -148,6 +148,9 @@ export function errMsg(e: unknown): string {
   if (e instanceof Error) {
     const text = e.message.replace(/^Error:\s*/, "");
     if (/Failed to fetch|NetworkError|Load failed/i.test(text)) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        return "Offline: keine Verbindung zum Server. Bitte Internet oder WLAN prüfen.";
+      }
       return "Server nicht erreichbar. Läuft der FieldWatch-Dienst?";
     }
     if (/Server error|Bad Gateway|Gateway Time-?out|\b5\d\d\b/.test(text)) {

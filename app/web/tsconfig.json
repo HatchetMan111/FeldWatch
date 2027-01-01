@@ -9,7 +9,7 @@
     "skipLibCheck": true,
     "esModuleInterop": true,
     "noEmit": true,
-    "types": ["vitest/globals", "geojson"]
+    "types": ["vite/client", "vitest/globals", "geojson"]
   },
   "include": ["src"]
 }
